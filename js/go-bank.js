@@ -38,6 +38,11 @@ const PROGRESS_STEPS = [
 ];
 
 let campaign = null;
+let activeCampaignId = CAMPAIGN_ID;
+let campaignSubscription = null;
+let roundSubscription = null;
+let campaignSelectionRequest = 0;
+let campaignSubscriptionGeneration = 0;
 let submitting = false;
 const CART_KEY = "mybias_go_cart_official";
 const CHECKOUT_CONTACT_KEY = "mybias_go_contact_v1";
@@ -245,8 +250,12 @@ function mergeCartItems(...sources) {
   });
   return Array.from(merged, ([memberId, qty]) => ({ memberId, qty })).filter((item) => item.qty > 0);
 }
-function cartStorageKey(ownerUid = cartAuthResolved ? cartOwnerUid : "") {
-  return ownerUid ? `${CART_KEY}:user:${encodeURIComponent(ownerUid)}` : CART_KEY;
+function cartStorageKey(ownerUid = cartAuthResolved ? cartOwnerUid : "", campaignId = activeCampaignId) {
+  const key = campaignId === CAMPAIGN_ID ? CART_KEY : `${CART_KEY}:${campaignId}`;
+  return ownerUid ? `${key}:user:${encodeURIComponent(ownerUid)}` : key;
+}
+function cartDocumentId(campaignId = activeCampaignId) {
+  return campaignId === CAMPAIGN_ID ? "current" : `campaign_${campaignId}`;
 }
 function readCartStorage(key) {
   let serialized;
@@ -289,7 +298,9 @@ function readStoredCart() {
   return cartMemory.map((item) => ({ ...item }));
 }
 function writeStoredCart(items, options = {}) {
+  const campaignId = activeCampaignId;
   const key = cartStorageKey();
+  const cloudCartId = cartDocumentId(campaignId);
   cartMemory = normalizeCartItems(items);
   cartMemoryKey = key;
   cartMemoryInvalid = false;
@@ -327,13 +338,13 @@ function writeStoredCart(items, options = {}) {
   if (options.localOnly || !cartOwnerUid || !cartAuthResolved) return Promise.resolve();
   const ownerUid = cartOwnerUid;
   const payload = {
-    campaignId: CAMPAIGN_ID,
+    campaignId,
     items: cartMemory.map((item) => ({ memberId: item.memberId, qty: item.qty })),
     updatedAt: cartUpdatedAt
   };
   const writePromise = cartWriteQueue.catch(() => {}).then(async () => {
-    if (ownerUid !== cartOwnerUid) return;
-    await setDoc(doc(db(), "users", ownerUid, "goCart", "current"), payload);
+    if (ownerUid !== cartOwnerUid || campaignId !== activeCampaignId) return;
+    await setDoc(doc(db(), "users", ownerUid, "goCart", cloudCartId), payload);
     cartCloudErrorShown = false;
     return true;
   }).catch((error) => {
@@ -388,7 +399,7 @@ function cartDetail() {
     ready: !!campaign,
     active: campaignAccepting(),
     recruitmentStatus: campaignStatus(),
-    campaignId: CAMPAIGN_ID,
+    campaignId: activeCampaignId,
     title: campaign?.title || "公式 共同購入",
     shippingFee: Number(campaign?.shippingFee) || 0,
     photo: campaignPhotos()[0] || "",
@@ -702,7 +713,7 @@ function campaignPhotoPaths(source, count) {
   return paths.slice(0, count);
 }
 function photoPathOk(path) {
-  return typeof path === "string" && new RegExp("^go/" + CAMPAIGN_ID + "/images/[0-9]+_[A-Za-z0-9]+\\.(jpg|jpeg|webp)$").test(path);
+  return typeof path === "string" && new RegExp("^go/" + activeCampaignId + "/images/[0-9]+_[A-Za-z0-9]+\\.(jpg|jpeg|webp)$").test(path);
 }
 function photoFailureReason(error) {
   const code = String(error?.code || "").trim();
@@ -807,7 +818,7 @@ async function saveCampaignPhotos(urls, paths) {
     updatedAt: serverTimestamp()
   };
   if (imagePaths.length === imageUrls.length && imagePaths.every(photoPathOk)) payload.imagePaths = imagePaths;
-  await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID), payload, { merge: true });
+  await setDoc(doc(db(), "goCampaigns", activeCampaignId), payload, { merge: true });
   adminPhotoUrls = imageUrls;
   adminPhotoPaths = imageUrls.map((url, index) => photoPathOk(imagePaths[index]) ? imagePaths[index] : pathFromDownloadUrl(url));
   if (campaign) {
@@ -1010,7 +1021,7 @@ async function uploadPendingPhotos() {
       const item = pendingPhotos[index];
       setPhotoProgress(`圧縮中 ${index + 1} / ${pendingPhotos.length}`, index / pendingPhotos.length);
       const blob = await compressGoPhoto(item.file);
-      const path = `go/${CAMPAIGN_ID}/images/${Date.now()}_${randomPhotoId()}.jpg`;
+      const path = `go/${activeCampaignId}/images/${Date.now()}_${randomPhotoId()}.jpg`;
       setPhotoProgress(`アップロード中 ${index + 1} / ${pendingPhotos.length}`, (index + 0.15) / pendingPhotos.length);
       const url = await uploadGoPhoto(path, blob, (ratio) => {
         setPhotoProgress(`アップロード中 ${index + 1} / ${pendingPhotos.length}`, (index + ratio) / pendingPhotos.length);
@@ -1076,7 +1087,7 @@ async function replaceSavedPhoto(file, input) {
   try {
     setPhotoProgress("差し替え中…", 0.2);
     const blob = await compressGoPhoto(file);
-    newPath = `go/${CAMPAIGN_ID}/images/${Date.now()}_${randomPhotoId()}.jpg`;
+    newPath = `go/${activeCampaignId}/images/${Date.now()}_${randomPhotoId()}.jpg`;
     const url = await uploadGoPhoto(newPath, blob, (ratio) => setPhotoProgress("差し替え中…", 0.2 + ratio * 0.6));
     const oldPath = adminPhotoPaths[index] || "";
     const nextUrls = adminPhotoUrls.slice();
@@ -1127,8 +1138,8 @@ function renderShop() {
   reconcileCartStorage();
   setSheetMode("shop");
   title("公式 共同購入");
-  if (campaignDeleted()) {
-    body().innerHTML = `<p class="go-bank-status" role="status">この募集は削除されました。購入履歴から過去の注文を確認できます。</p>`;
+  if (!campaign || campaignDeleted()) {
+    body().innerHTML = `<p class="go-bank-status" role="status">${campaign && campaignDeleted() ? "この募集は削除されました" : "募集情報を読み込めませんでした"}。購入履歴から過去の注文を確認できます。</p>`;
     return;
   }
   const members = offeredMembers();
@@ -1537,7 +1548,7 @@ async function submitOrder() {
     const t = totals();
     const createOrder = httpsCallable(getFunctions(getApp(), "asia-northeast1"), "createOfficialGoOrder");
     const response = await createOrder({
-      campaignId: CAMPAIGN_ID,
+      campaignId: activeCampaignId,
       items: t.items,
       agreed: true,
       contact: { contact: form.contact, buyerEmail: form.buyerEmail },
@@ -2118,12 +2129,46 @@ async function reportOrder(id, button) {
   }
 }
 
-async function openSheet() {
-  if (!campaign) return;
-  if (campaignDeleted()) {
+async function openSheet(requestedCampaignId = CAMPAIGN_ID) {
+  const campaignId = String(requestedCampaignId || CAMPAIGN_ID);
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(campaignId)) {
+    window.showToast?.("募集情報を読み込めませんでした", "error");
+    return;
+  }
+  const requestId = ++campaignSelectionRequest;
+  let campaignSnap;
+  try {
+    campaignSnap = await getDoc(doc(db(), "goCampaigns", campaignId));
+  } catch (error) {
+    if (requestId !== campaignSelectionRequest) return;
+    console.error("go campaign read failed", { campaignId, error });
+    window.showToast?.("募集情報を読み込めませんでした", "error");
+    return;
+  }
+  if (requestId !== campaignSelectionRequest) return;
+  if (!campaignSnap.exists()) {
     window.showToast?.("この募集は削除されました", "info");
     return;
   }
+  const selectedCampaign = campaignSnap.data() || {};
+  if (campaignId !== CAMPAIGN_ID && selectedCampaign.type !== "official") {
+    window.showToast?.("募集情報を読み込めませんでした", "error");
+    return;
+  }
+  if (selectedCampaign.deleted === true || selectedCampaign.deletedAt) {
+    window.showToast?.("この募集は削除されました", "info");
+    return;
+  }
+  const changedCampaign = activeCampaignId !== campaignId;
+  activeCampaignId = campaignId;
+  campaign = selectedCampaign;
+  roundInventory = null;
+  roundInventoryError = "";
+  if (changedCampaign) {
+    syncCartForCurrentCampaign();
+    watchCampaign(campaignId);
+  }
+  applyBanner();
   if (!uid()) { window.openAuthChoiceModal?.() || window.login?.(); return; }
   modal(true);
   renderShop();
@@ -2193,7 +2238,11 @@ window.removeGoCartIds = (ids) => {
   const drop = new Set((ids || []).map((id) => String(id)));
   writeStoredCart(readStoredCart().filter((row) => !drop.has(String(row.memberId))));
 };
-window.openGoCartCheckout = async (memberIds) => {
+window.openGoCartCheckout = async (memberIds, campaignId) => {
+  if (campaignId && campaignId !== activeCampaignId) {
+    await openSheet(campaignId);
+    if (activeCampaignId !== campaignId || !campaign || campaignDeleted()) return false;
+  }
   if (!campaignAccepting()) {
     window.showToast?.(campaignStatusNotice(), "info");
     return false;
@@ -2259,6 +2308,13 @@ function paintProgress() {
   current.replaceWith(holder.firstElementChild);
 }
 function applyBanner() {
+  if (activeCampaignId !== CAMPAIGN_ID) {
+    if (!photoBusy && document.getElementById("go-photo-admin")) {
+      syncAdminPhotos(campaign);
+      paintAdminPhotos();
+    }
+    return;
+  }
   const banner = document.getElementById("go-bank-banner");
   const text = document.getElementById("go-bank-banner-text");
   if (banner) {
@@ -2290,6 +2346,90 @@ function applyBanner() {
   }
 }
 
+async function syncCartForCurrentCampaign() {
+  const generation = ++cartSyncGeneration;
+  const mutationAtStart = cartMutationVersion;
+  const ownerUid = cartOwnerUid;
+  cartUnsubscribe?.();
+  cartUnsubscribe = null;
+  cartMemory = null;
+  cartMemoryKey = "";
+  cartMemoryInvalid = false;
+  cartUpdatedAt = 0;
+  if (!ownerUid) {
+    readStoredCart();
+    paintCartBadge();
+    return;
+  }
+
+  const campaignId = activeCampaignId;
+  const userKey = cartStorageKey(ownerUid, campaignId);
+  const guestKey = cartStorageKey("", campaignId);
+  const cloudCartId = cartDocumentId(campaignId);
+  const userCache = readCartStorage(userKey);
+  const guestCache = readCartStorage(guestKey);
+  let remoteItems = [];
+  let remoteUpdatedAt = 0;
+  let remoteExists = false;
+  try {
+    const snap = await getDoc(doc(db(), "users", ownerUid, "goCart", cloudCartId));
+    if (snap.exists()) {
+      const remote = snap.data() || {};
+      if (remote.campaignId === campaignId) {
+        remoteItems = normalizeCartItems(remote.items);
+        remoteUpdatedAt = Math.max(0, Math.floor(Number(remote.updatedAt) || 0));
+        remoteExists = true;
+      }
+    }
+  } catch (error) {
+    console.error("GO cart Firestore read failed", { ownerUid, campaignId, error });
+    window.showToast?.("クラウドのカートを読み込めませんでした。端末内のデータを確認しています。", "error");
+  }
+  if (generation !== cartSyncGeneration) return;
+
+  let baseItems;
+  if (!remoteExists) {
+    baseItems = userCache.items;
+  } else if (userCache.exists && userCache.updatedAt === 0) {
+    baseItems = mergeCartItems(remoteItems, userCache.items);
+  } else if (userCache.updatedAt > remoteUpdatedAt) {
+    baseItems = userCache.items;
+  } else {
+    baseItems = remoteItems;
+  }
+  const currentItems = cartMutationVersion !== mutationAtStart && cartMemoryKey === userKey
+    ? cartMemory
+    : baseItems;
+  cartMemory = mergeCartItems(guestCache.items, currentItems);
+  cartMemoryKey = userKey;
+  cartMemoryInvalid = false;
+  cartUpdatedAt = Math.max(userCache.updatedAt, remoteUpdatedAt);
+  const merged = cartMemory.map((item) => ({ ...item }));
+  paintCartBadge();
+  const savedToCloud = await writeStoredCart(merged);
+  if (generation !== cartSyncGeneration) return;
+  if (savedToCloud) {
+    try {
+      localStorage.removeItem(guestKey);
+    } catch (error) {
+      console.error("GO guest cart cleanup failed", error);
+    }
+  }
+
+  cartUnsubscribe = onSnapshot(doc(db(), "users", ownerUid, "goCart", cloudCartId), (snap) => {
+    if (generation !== cartSyncGeneration || !snap.exists()) return;
+    const remote = snap.data() || {};
+    if (remote.campaignId !== campaignId) return;
+    const updatedAt = Math.max(0, Math.floor(Number(remote.updatedAt) || 0));
+    if (updatedAt <= cartUpdatedAt) return;
+    cartUpdatedAt = updatedAt;
+    writeStoredCart(remote.items, { localOnly: true, updatedAt });
+  }, (error) => {
+    console.error("GO cart Firestore subscription failed", { ownerUid, campaignId, error });
+    window.showToast?.("カートのクラウド同期が停止しました。", "error");
+  });
+}
+
 function observeCartAuth() {
   if (cartAuthListenerInstalled) return;
   let auth;
@@ -2301,90 +2441,14 @@ function observeCartAuth() {
     return;
   }
   cartAuthListenerInstalled = true;
-  onAuthStateChanged(auth, async (user) => {
+  onAuthStateChanged(auth, (user) => {
     const nextUid = String(user?.uid || "");
     if (cartAuthResolved && nextUid === cartOwnerUid) return;
-    const generation = ++cartSyncGeneration;
-    const mutationAtStart = cartMutationVersion;
-    cartUnsubscribe?.();
-    cartUnsubscribe = null;
     cartAuthResolved = true;
     cartOwnerUid = nextUid;
-    cartMemory = null;
-    cartMemoryKey = "";
-    cartMemoryInvalid = false;
-    cartUpdatedAt = 0;
-    if (!nextUid) {
-      readStoredCart();
-      paintCartBadge();
-      refreshGoOrderStatusCount(nextUid).catch((error) => {
-        console.warn("GO order count read failed", error?.code || error);
-      });
-      return;
-    }
+    syncCartForCurrentCampaign();
     refreshGoOrderStatusCount(nextUid).catch((error) => {
       console.warn("GO order count read failed", error?.code || error);
-    });
-
-    const userKey = cartStorageKey(nextUid);
-    const userCache = readCartStorage(userKey);
-    const guestCache = readCartStorage(CART_KEY);
-    let remoteItems = [];
-    let remoteUpdatedAt = 0;
-    let remoteExists = false;
-    try {
-      const snap = await getDoc(doc(db(), "users", nextUid, "goCart", "current"));
-      if (snap.exists()) {
-        const remote = snap.data() || {};
-        remoteItems = normalizeCartItems(remote.items);
-        remoteUpdatedAt = Math.max(0, Math.floor(Number(remote.updatedAt) || 0));
-        remoteExists = true;
-      }
-    } catch (error) {
-      console.error("GO cart Firestore read failed", { ownerUid: nextUid, error });
-      window.showToast?.("クラウドのカートを読み込めませんでした。端末内のデータを確認しています。", "error");
-    }
-    if (generation !== cartSyncGeneration) return;
-
-    let baseItems;
-    if (!remoteExists) {
-      baseItems = userCache.items;
-    } else if (userCache.exists && userCache.updatedAt === 0) {
-      baseItems = mergeCartItems(remoteItems, userCache.items);
-    } else if (userCache.updatedAt > remoteUpdatedAt) {
-      baseItems = userCache.items;
-    } else {
-      baseItems = remoteItems;
-    }
-    const currentItems = cartMutationVersion !== mutationAtStart && cartMemoryKey === userKey
-      ? cartMemory
-      : baseItems;
-    cartMemory = mergeCartItems(guestCache.items, currentItems);
-    cartMemoryKey = userKey;
-    cartMemoryInvalid = false;
-    cartUpdatedAt = Math.max(userCache.updatedAt, remoteUpdatedAt);
-    const merged = cartMemory.map((item) => ({ ...item }));
-    paintCartBadge();
-    const savedToCloud = await writeStoredCart(merged);
-    if (generation !== cartSyncGeneration) return;
-    if (savedToCloud) {
-      try {
-        localStorage.removeItem(CART_KEY);
-      } catch (error) {
-        console.error("GO guest cart cleanup failed", error);
-      }
-    }
-
-    cartUnsubscribe = onSnapshot(doc(db(), "users", nextUid, "goCart", "current"), (snap) => {
-      if (generation !== cartSyncGeneration || !snap.exists()) return;
-      const remote = snap.data() || {};
-      const updatedAt = Math.max(0, Math.floor(Number(remote.updatedAt) || 0));
-      if (updatedAt <= cartUpdatedAt) return;
-      cartUpdatedAt = updatedAt;
-      writeStoredCart(remote.items, { localOnly: true, updatedAt });
-    }, (error) => {
-      console.error("GO cart Firestore subscription failed", { ownerUid: nextUid, error });
-      window.showToast?.("カートのクラウド同期が停止しました。", "error");
     });
   }, (error) => {
     console.error("GO cart auth state failed", error);
@@ -2428,42 +2492,57 @@ function openLinkedGoOrder() {
   }, (error) => console.warn("go order auth state:", error?.code || error));
 }
 
-function subscribe() {
-  if (!db() || !onSnapshot) { setTimeout(subscribe, 400); return; }
-  observeCartAuth();
-  openLinkedGoOrder();
-  onSnapshot(doc(db(), "goCampaigns", CAMPAIGN_ID), (snap) => {
+function watchCampaign(id) {
+  const generation = ++campaignSubscriptionGeneration;
+  campaignSubscription?.();
+  roundSubscription?.();
+  campaignSubscription = onSnapshot(doc(db(), "goCampaigns", id), (snap) => {
+    if (generation !== campaignSubscriptionGeneration || id !== activeCampaignId) return;
     campaign = snap.exists() ? snap.data() : null;
     applyBanner();
     refreshOpenCartView();
     publishCart();
-  }, (error) => console.warn("go campaign:", error?.code || error));
-  onSnapshot(doc(db(), "goCampaigns", CAMPAIGN_ID, "rounds", "current"), (snap) => {
+  }, (error) => {
+    if (generation !== campaignSubscriptionGeneration) return;
+    console.error("go campaign subscription failed", { campaignId: id, error });
+  });
+  roundSubscription = onSnapshot(doc(db(), "goCampaigns", id, "rounds", "current"), (snap) => {
+    if (generation !== campaignSubscriptionGeneration || id !== activeCampaignId) return;
     roundInventory = snap.exists() ? snap.data() : null;
     if (roundInventory) roundInventoryError = "";
     refreshOpenCartView();
   }, (error) => {
+    if (generation !== campaignSubscriptionGeneration || id !== activeCampaignId) return;
     roundInventoryError = String(error?.message || "販売状況を取得できませんでした");
     console.warn("go round inventory:", error?.code || error);
     refreshOpenCartView();
   });
+  loadGoRoundStatus(id);
+}
+
+function subscribe() {
+  if (!db() || !onSnapshot) { setTimeout(subscribe, 400); return; }
+  observeCartAuth();
+  openLinkedGoOrder();
+  watchCampaign(activeCampaignId);
   window.setInterval(() => {
     const text = document.getElementById("go-bank-banner-text");
-    if (text && campaign) text.textContent = campaignBannerText();
+    if (text && campaign && activeCampaignId === CAMPAIGN_ID) text.textContent = campaignBannerText();
     updateAdminRecruitmentStatus();
     refreshOpenCartView();
     publishCart();
   }, 60 * 1000);
-  loadGoRoundStatus();
 }
-async function loadGoRoundStatus() {
+async function loadGoRoundStatus(id = activeCampaignId) {
   try {
     const response = await httpsCallable(getFunctions(getApp(), "asia-northeast1"), "getGoRoundStatus")({
-      campaignId: CAMPAIGN_ID
+      campaignId: id
     });
+    if (id !== activeCampaignId) return;
     roundInventory = response.data;
     roundInventoryError = "";
   } catch (error) {
+    if (id !== activeCampaignId) return;
     roundInventoryError = String(error?.message || "販売状況を取得できませんでした");
     console.warn("go round status initialization:", error?.code || error);
   }
@@ -2668,7 +2747,7 @@ async function openAdmin() {
     return;
   }
   try {
-    const snap = await getDoc(doc(db(), "goCampaigns", CAMPAIGN_ID, "private", "bank"));
+    const snap = await getDoc(doc(db(), "goCampaigns", activeCampaignId, "private", "bank"));
     const data = snap.exists() ? snap.data() : {};
     document.getElementById("go-bank-name").value = data.bankName || "";
     document.getElementById("go-bank-branch").value = data.branchName || "";
@@ -2698,7 +2777,7 @@ async function saveProgress(step, button) {
   if (!window.confirm(`本当に「${label}」にしますか？`)) return;
   button.disabled = true;
   try {
-    await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID), {
+    await setDoc(doc(db(), "goCampaigns", activeCampaignId), {
       progressStep: step,
       progressMemo: document.getElementById("go-progress-memo")?.value.trim().slice(0, 80) || "",
       progressUpdatedAt: serverTimestamp()
@@ -2732,7 +2811,7 @@ async function saveCampaign() {
       return;
     }
     if (fields.active) {
-      const bankSnap = await getDoc(doc(db(), "goCampaigns", CAMPAIGN_ID, "private", "bank"));
+      const bankSnap = await getDoc(doc(db(), "goCampaigns", activeCampaignId, "private", "bank"));
       const bank = bankSnap.exists() ? (bankSnap.data() || {}) : {};
       const number = String(bank.accountNumber || document.getElementById("go-bank-number")?.value || "").trim();
       if (!number) {
@@ -2741,7 +2820,7 @@ async function saveCampaign() {
         return;
       }
     }
-    await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID), fields, { merge: true });
+    await setDoc(doc(db(), "goCampaigns", activeCampaignId), fields, { merge: true });
     setError("go-admin-msg", "保存しました");
     campaign = { ...campaign, ...fields };
     applyBanner();
@@ -2756,7 +2835,7 @@ async function saveBank() {
   button.disabled = true;
   try {
     const accountNumber = document.getElementById("go-bank-number").value.trim();
-    await setDoc(doc(db(), "goCampaigns", CAMPAIGN_ID, "private", "bank"), {
+    await setDoc(doc(db(), "goCampaigns", activeCampaignId, "private", "bank"), {
       bankName: document.getElementById("go-bank-name").value.trim(),
       branchName: document.getElementById("go-bank-branch").value.trim(),
       accountType: document.getElementById("go-bank-type").value.trim(),
@@ -3468,7 +3547,7 @@ async function exportClickPostCsv() {
       batch.set(doc(db(), "goClickPostBatches", batchId), {
         batchId,
         fileName: `clickpost-${new Date().toISOString().slice(0, 10)}.csv`,
-        campaignId: CAMPAIGN_ID,
+        campaignId: activeCampaignId,
         shipmentGroupIds: validGroups.map((group) => group.id),
         orderCount: validGroups.reduce((total, group) => total + group.orders.length, 0),
         packageCount: validGroups.length,

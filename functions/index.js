@@ -6535,6 +6535,14 @@ function goMemberKey(member) {
   return name ? encodeURIComponent(kind ? `${name}/${kind}` : name) : "";
 }
 
+function goCampaignIdIsValid(campaignId) {
+  return typeof campaignId === "string" && /^[A-Za-z0-9_-]{1,120}$/.test(campaignId);
+}
+
+function goCampaignIsOfficial(campaignId, campaign) {
+  return campaignId === "official" || campaign?.type === "official";
+}
+
 function goOfferedMembers(campaign) {
   const selectedMemberIds = Array.isArray(campaign?.selectedMemberIds)
     ? new Set(campaign.selectedMemberIds.map(String))
@@ -6603,7 +6611,7 @@ async function readGoInventory(transaction, campaignId, memberIds) {
   };
 }
 
-function writeGoInventory(transaction, inventory, counts) {
+function writeGoInventory(transaction, inventory, counts, campaignId) {
   const safeCounts = {};
   Object.entries(counts || {}).forEach(([id, count]) => {
     const key = String(id || "");
@@ -6612,7 +6620,7 @@ function writeGoInventory(transaction, inventory, counts) {
     safeCounts[key] = Number.isFinite(value) ? Math.max(0, value) : 0;
   });
   transaction.set(inventory.ref, {
-    campaignId: "official",
+    campaignId,
     counts: safeCounts,
     revision: Math.max(0, Math.floor(Number(inventory.revision) || 0)) + 1,
     updatedAt: FV.serverTimestamp()
@@ -6631,20 +6639,28 @@ function goCurrentRound(counts, members) {
 
 exports.getGoRoundStatus = onCall(async (request) => {
   const campaignId = String(request.data?.campaignId || "official");
-  if (campaignId !== "official") throw new HttpsError("invalid-argument", "募集が見つかりません");
+  if (!goCampaignIdIsValid(campaignId)) throw new HttpsError("invalid-argument", "募集が見つかりません");
   return db.runTransaction(async (transaction) => {
     const campaignSnap = await transaction.get(db.doc(`goCampaigns/${campaignId}`));
-    const members = goOfferedMembers(campaignSnap.exists ? campaignSnap.data() : null);
+    if (!campaignSnap.exists || !goCampaignIsOfficial(campaignId, campaignSnap.data())) {
+      throw new HttpsError("not-found", "募集が見つかりません");
+    }
+    const campaign = campaignSnap.data() || {};
+    if (campaign.deleted === true || campaign.deletedAt) {
+      throw new HttpsError("failed-precondition", "この募集は削除されました");
+    }
+    const members = goOfferedMembers(campaign);
     if (!members.length) return { round: 1, counts: {}, remainingMembers: 0 };
     const inventory = await readGoInventory(transaction, campaignId, members.map((member) => member.id));
-    if (inventory.revision === 0) writeGoInventory(transaction, inventory, inventory.counts);
+    if (inventory.revision === 0) writeGoInventory(transaction, inventory, inventory.counts, campaignId);
     return goCurrentRound(inventory.counts, members);
   });
 });
 
 exports.createOfficialGoOrder = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "ログインが必要です");
-  if (request.data?.campaignId !== "official" || request.data?.agreed !== true) {
+  const campaignId = String(request.data?.campaignId || "");
+  if (!goCampaignIdIsValid(campaignId) || request.data?.agreed !== true) {
     throw new HttpsError("invalid-argument", "応募内容を確認してください");
   }
   const shipping = request.data?.shipping || {};
@@ -6671,7 +6687,6 @@ exports.createOfficialGoOrder = onCall(async (request) => {
     || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.buyerEmail.trim())) {
     throw new HttpsError("invalid-argument", "入力内容を確認してください");
   }
-  const campaignId = "official";
   const campaignRef = db.doc(`goCampaigns/${campaignId}`);
   const orderRef = db.collection("goOrders").doc();
   const orderCode = "GO-" + Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[randomInt(32)]).join("");
@@ -6679,6 +6694,9 @@ exports.createOfficialGoOrder = onCall(async (request) => {
     const campaignSnap = await transaction.get(campaignRef);
     if (!campaignSnap.exists) throw new HttpsError("failed-precondition", "募集内容を読み込めません");
     const campaign = campaignSnap.data() || {};
+    if (!goCampaignIsOfficial(campaignId, campaign) || campaign.deleted === true || campaign.deletedAt) {
+      throw new HttpsError("failed-precondition", "この募集には応募できません");
+    }
     const recruitmentStatus = goCampaignRecruitmentStatus(campaign);
     if (recruitmentStatus !== "受付中") {
       throw new HttpsError(
@@ -6753,7 +6771,7 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       phone: shipping.phone.trim(),
       updatedAt: now
     });
-    writeGoInventory(transaction, inventory, nextCounts);
+    writeGoInventory(transaction, inventory, nextCounts, campaignId);
     return { id: orderRef.id, orderCode, deadlineAtMs: paymentDeadline.toMillis(), totalAmount: order.totalAmount, shippingFee };
   });
   return result;
@@ -6777,10 +6795,14 @@ exports.updateOfficialGoOrderStatus = onCall(async (request) => {
       const orderSnap = await transaction.get(orderRef);
       if (!orderSnap.exists) throw new HttpsError("not-found", "注文が見つかりません");
       const order = orderSnap.data() || {};
-      if (order.campaignId !== "official") throw new HttpsError("failed-precondition", "公式共同購入の注文ではありません");
-      const campaignSnap = await transaction.get(db.doc(`goCampaigns/${order.campaignId}`));
-      const members = goOfferedMembers(campaignSnap.exists ? campaignSnap.data() : null);
-      const inventory = await readGoInventory(transaction, order.campaignId, members.map((member) => member.id));
+      const campaignId = String(order.campaignId || "");
+      if (!goCampaignIdIsValid(campaignId)) throw new HttpsError("failed-precondition", "公式共同購入の注文ではありません");
+      const campaignSnap = await transaction.get(db.doc(`goCampaigns/${campaignId}`));
+      if (!campaignSnap.exists || !goCampaignIsOfficial(campaignId, campaignSnap.data())) {
+        throw new HttpsError("failed-precondition", "公式共同購入の注文ではありません");
+      }
+      const members = goOfferedMembers(campaignSnap.data());
+      const inventory = await readGoInventory(transaction, campaignId, members.map((member) => member.id));
       let refundBankSnap = null;
       if (nextStatus === "refunded") refundBankSnap = await transaction.get(refundBankRef);
       if (order.status === "refunded" && nextStatus !== "refunded") {
@@ -6832,7 +6854,7 @@ exports.updateOfficialGoOrderStatus = onCall(async (request) => {
         transaction.delete(refundBankRef);
       }
       transaction.update(orderRef, patch);
-      writeGoInventory(transaction, inventory, nextCounts);
+      writeGoInventory(transaction, inventory, nextCounts, campaignId);
     });
     return { success: true };
   } catch (error) {
@@ -6855,7 +6877,7 @@ exports.expireOfficialGoOrders = onSchedule("every 5 minutes", async () => {
   const orders = await db.collection("goOrders").where("status", "==", "awaiting_payment").get();
   const expiredOrders = orders.docs.filter((orderDoc) => {
     const order = orderDoc.data() || {};
-    return order.campaignId === "official"
+    return goCampaignIdIsValid(order.campaignId)
       && order.paymentDeadline
       && typeof order.paymentDeadline.toMillis === "function"
       && order.paymentDeadline.toMillis() <= now.toMillis();
@@ -6865,19 +6887,21 @@ exports.expireOfficialGoOrders = onSchedule("every 5 minutes", async () => {
       const orderSnap = await transaction.get(orderDoc.ref);
       if (!orderSnap.exists) return;
       const order = orderSnap.data() || {};
-      if (order.campaignId !== "official"
+      const campaignId = String(order.campaignId || "");
+      if (!goCampaignIdIsValid(campaignId)
         || order.status !== "awaiting_payment"
         || !order.paymentDeadline
         || order.paymentDeadline.toMillis() > now.toMillis()) return;
-      const campaignSnap = await transaction.get(db.doc("goCampaigns/official"));
-      const members = goOfferedMembers(campaignSnap.exists ? campaignSnap.data() : null);
-      const inventory = await readGoInventory(transaction, "official", members.map((member) => member.id));
+      const campaignSnap = await transaction.get(db.doc(`goCampaigns/${campaignId}`));
+      if (!campaignSnap.exists || !goCampaignIsOfficial(campaignId, campaignSnap.data())) return;
+      const members = goOfferedMembers(campaignSnap.data());
+      const inventory = await readGoInventory(transaction, campaignId, members.map((member) => member.id));
       const nextCounts = { ...inventory.counts };
       Object.entries(goOrderQuantityByMember(order)).forEach(([memberId, qty]) => {
         if (memberId in nextCounts) nextCounts[memberId] = Math.max(0, nextCounts[memberId] - qty);
       });
       transaction.update(orderDoc.ref, { status: "expired", updatedAt: FV.serverTimestamp() });
-      writeGoInventory(transaction, inventory, nextCounts);
+      writeGoInventory(transaction, inventory, nextCounts, campaignId);
     });
   }
 });
@@ -6975,14 +6999,14 @@ async function notifyGoAdmins(orderId, order, event, eventType) {
 
 exports.notifyGoAdminsOnOrderCreated = onDocumentCreated("goOrders/{orderId}", async (event) => {
   const order = event.data?.data() || {};
-  if (order.campaignId !== "official" || order.status !== "awaiting_payment") return;
+  if (!goCampaignIdIsValid(order.campaignId) || order.status !== "awaiting_payment") return;
   await notifyGoAdmins(event.params.orderId, order, event, "created");
 });
 
 exports.notifyGoAdminsOnOrderUpdated = onDocumentUpdated("goOrders/{orderId}", async (event) => {
   const before = event.data?.before?.data() || {};
   const after = event.data?.after?.data() || {};
-  if (after.campaignId !== "official" || !GO_ADMIN_NOTIFICATION_LABELS[after.status]) return;
+  if (!goCampaignIdIsValid(after.campaignId) || !GO_ADMIN_NOTIFICATION_LABELS[after.status]) return;
   const shippedDetailsChanged = after.status === "shipped"
     && /^\d{12}$/.test(String(after.trackingNumber || ""))
     && (before.status !== "shipped" || before.trackingNumber !== after.trackingNumber);
@@ -6993,7 +7017,7 @@ exports.notifyGoAdminsOnOrderUpdated = onDocumentUpdated("goOrders/{orderId}", a
 
 exports.notifyGoBuyerOnOrderCreated = onDocumentCreated("goOrders/{orderId}", async (event) => {
   const order = event.data?.data() || {};
-  if (order.campaignId !== "official" || order.status !== "awaiting_payment" || !order.uid) return;
+  if (!goCampaignIdIsValid(order.campaignId) || order.status !== "awaiting_payment" || !order.uid) return;
   const deadline = order.paymentDeadline?.toDate?.();
   const deadlineText = deadline
     ? new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short" }).format(deadline)
@@ -7014,7 +7038,7 @@ exports.notifyGoBuyerOnOrderUpdated = onDocumentUpdated("goOrders/{orderId}", as
   const before = event.data?.before?.data() || {};
   const after = event.data?.after?.data() || {};
   const orderId = event.params.orderId;
-  if (after.campaignId !== "official" || !after.uid || before.status === after.status) return;
+  if (!goCampaignIdIsValid(after.campaignId) || !after.uid || before.status === after.status) return;
   const orderCode = String(after.orderCode || orderId);
   const link = { k: "go", id: orderId, url: goBuyerOrderUrl(orderId) };
   if (["confirmed", "paid"].includes(after.status) && !["confirmed", "paid"].includes(before.status)) {
@@ -7044,7 +7068,7 @@ exports.notifyGoBuyerOnOrderUpdated = onDocumentUpdated("goOrders/{orderId}", as
 exports.notifyGoBuyerOnShipment = onDocumentUpdated("goOrders/{orderId}", async (event) => {
   const before = event.data?.before?.data() || {};
   const order = event.data?.after?.data() || {};
-  if (order.campaignId !== "official" || !order.uid || order.status !== "shipped"
+  if (!goCampaignIdIsValid(order.campaignId) || !order.uid || order.status !== "shipped"
     || !/^\d{12}$/.test(String(order.trackingNumber || ""))
     || (before.status === "shipped" && before.trackingNumber === order.trackingNumber)) return;
 

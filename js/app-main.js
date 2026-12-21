@@ -12627,7 +12627,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
     };
     window.openShopItem = function(kind, id) {
       if (kind === "official") {
-        if (typeof window.openGoBankSheet === "function") window.openGoBankSheet();
+        if (typeof window.openGoBankSheet === "function") window.openGoBankSheet(id || undefined);
         else showToast("公式共同購入を開けませんでした", "error");
         return;
       }
