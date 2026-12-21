@@ -706,25 +706,6 @@
   cursor: pointer;
 }
 .go-shop-card .go-shop-buy { background: #de587c; }
-.go-round-status {
-  margin: 10px 0;
-  padding: 8px 11px;
-  border: 1px solid #f1d2dc;
-  border-radius: 10px;
-  background: #fff9fb;
-  color: #8f304d;
-  font-size: 12px;
-  font-weight: 700;
-}
-.go-round-status.is-error { color: #9f1239; }
-.go-round-retry {
-  margin-left: 8px;
-  border: 0;
-  background: transparent;
-  color: #be4569;
-  font: inherit;
-  text-decoration: underline;
-}
 .go-round-waiting {
   display: inline-flex;
   width: fit-content;

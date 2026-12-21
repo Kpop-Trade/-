@@ -206,7 +206,7 @@ function offeredMembers() {
 }
 function roundState() {
   const members = offeredMembers();
-  const counts = roundInventory?.counts || {};
+  const counts = hasRoundInventory() ? roundInventory.counts : {};
   const round = members.length
     ? Math.min(...members.map((member) => Math.max(0, Number(counts[member.id]) || 0))) + 1
     : 1;
@@ -216,18 +216,17 @@ function roundState() {
     remaining: members.filter((member) => (Number(counts[member.id]) || 0) < round).length
   };
 }
+function hasRoundInventory() {
+  return !!roundInventory
+    && typeof roundInventory === "object"
+    && !!roundInventory.counts
+    && typeof roundInventory.counts === "object"
+    && !Array.isArray(roundInventory.counts);
+}
 function memberAvailable(memberId) {
-  if (!roundInventory || roundInventoryError) return false;
+  if (!hasRoundInventory() || roundInventoryError) return campaignAccepting();
   const state = roundState();
   return (Number(state.counts[String(memberId)]) || 0) === state.round - 1;
-}
-function roundStatusHtml() {
-  if (roundInventoryError) {
-    return `<p class="go-round-status is-error" role="alert">販売状況を確認できませんでした。<button type="button" class="go-round-retry" id="go-round-retry">再試行</button></p>`;
-  }
-  if (!roundInventory) return `<p class="go-round-status" role="status">販売状況を確認中…</p>`;
-  const state = roundState();
-  return `<p class="go-round-status" role="status">ラウンド${state.round} · 次の枠まであと${state.remaining}メンバー</p>`;
 }
 function lineName(member) {
   const name = member?.name || member?.memberName || "";
@@ -403,7 +402,7 @@ function cartDetail() {
     title: campaign?.title || "公式 共同購入",
     shippingFee: Number(campaign?.shippingFee) || 0,
     photo: campaignPhotos()[0] || "",
-    roundReady: !!roundInventory && !roundInventoryError,
+    roundReady: hasRoundInventory() && !roundInventoryError,
     roundInventoryError: !!roundInventoryError,
     round: roundState().round,
     remainingMembers: roundState().remaining,
@@ -1144,21 +1143,18 @@ function renderShop() {
   }
   const members = offeredMembers();
   const accepting = campaignAccepting();
-  const recruitmentStatus = campaignStatus();
   const scrollTop = body()?.scrollTop || 0;
   body().innerHTML = `
     ${galleryHtml(campaignPhotos())}
     <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。商品をカートに入れてから、内容を確認して申し込みます。</div>
     ${policyCard()}
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
-    <p class="go-bank-status" role="status">募集状態：<strong>${esc(recruitmentStatus)}</strong>。${esc(campaignStatusNotice(recruitmentStatus))}</p>
-    ${roundStatusHtml()}
     <div class="go-shop-list">
       ${members.map((m) => {
         const inCart = cartLines().find((line) => line.memberId === String(m.id))?.qty || 0;
         const kind = productKind(m);
         const available = accepting && memberAvailable(m.id);
-        const waiting = !!roundInventory && !available;
+        const waiting = hasRoundInventory() && !roundInventoryError && !available;
         return `<article class="go-shop-card">
           <div class="go-shop-card-main">
             <strong>${esc(m.name)}</strong>
@@ -1205,7 +1201,6 @@ function renderShop() {
   body().querySelectorAll("[data-buy-now]").forEach((button) => {
     button.onclick = () => buyNowFromButton(button);
   });
-  document.getElementById("go-round-retry")?.addEventListener("click", loadGoRoundStatus);
   document.getElementById("go-open-cart").onclick = () => renderCart();
   document.getElementById("go-orders-btn").onclick = openOrderStatus;
   bindGallery(body());
@@ -1378,7 +1373,6 @@ function renderForm(shipping) {
     <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。応募した時点で入金待ちになり、この注文の本人だけに振込先口座を表示します。</div>
     <p id="go-checkout-recruitment-state" class="go-bank-status" role="status">募集状態：<strong>${esc(campaignStatus())}</strong></p>
     ${policyCard()}
-    <div id="go-checkout-round-status">${roundStatusHtml()}</div>
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
     <section class="go-checkout-cart" aria-label="カートの内容">
       <div class="go-cart-list">${cartLinesHtml(false)}</div>
@@ -1444,7 +1438,6 @@ function renderForm(shipping) {
   document.getElementById("go-submit").onclick = submitOrder;
   document.getElementById("go-edit-cart").onclick = () => renderCart();
   document.getElementById("go-orders-btn").onclick = openOrderStatus;
-  document.getElementById("go-round-retry")?.addEventListener("click", loadGoRoundStatus);
   mountGoLiquidConfirm();
 }
 
@@ -2312,7 +2305,8 @@ function offerKey() {
     endAt: campaign?.endAt?.toMillis?.() || 0,
     shippingFee: Number(campaign?.shippingFee) || 0,
     members: offeredMembers().map((member) => [member.id, member.name, Number(member.unitPrice) || 0, productKind(member)]),
-    roundInventory: roundInventory ? [roundInventory.revision, roundInventory.counts] : null
+    roundInventory: hasRoundInventory() ? [roundInventory.revision, roundInventory.counts] : null,
+    roundInventoryError
   });
 }
 function refreshOpenCartView() {
@@ -2334,11 +2328,6 @@ function refreshOpenCartView() {
     const recruitmentState = body()?.querySelector("#go-checkout-recruitment-state");
     if (recruitmentState) {
       recruitmentState.innerHTML = `募集状態：<strong>${esc(campaignStatus())}</strong>`;
-    }
-    const roundStatus = body()?.querySelector("#go-checkout-round-status");
-    if (roundStatus) {
-      roundStatus.innerHTML = roundStatusHtml();
-      document.getElementById("go-round-retry")?.addEventListener("click", loadGoRoundStatus);
     }
     const summary = body()?.querySelector(".go-checkout-cart");
     if (summary) {
@@ -2636,6 +2625,10 @@ function watchCampaign(id) {
   roundSubscription = onSnapshot(doc(db(), "goCampaigns", id, "rounds", "current"), (snap) => {
     if (generation !== campaignSubscriptionGeneration || id !== activeCampaignId) return;
     roundInventory = snap.exists() ? snap.data() : null;
+    if (roundInventory && !hasRoundInventory()) {
+      roundInventory = null;
+      roundInventoryError = "販売状況を取得できませんでした";
+    }
     if (roundInventory) roundInventoryError = "";
     refreshOpenCartView();
   }, (error) => {
@@ -2667,7 +2660,11 @@ async function loadGoRoundStatus(id = activeCampaignId) {
     });
     if (id !== activeCampaignId) return;
     roundInventory = response.data;
-    roundInventoryError = "";
+    roundInventoryError = hasRoundInventory() ? "" : "販売状況を取得できませんでした";
+    if (roundInventoryError) {
+      roundInventory = null;
+      console.warn("go round status returned invalid inventory data", { campaignId: id });
+    }
   } catch (error) {
     if (id !== activeCampaignId) return;
     roundInventoryError = String(error?.message || "販売状況を取得できませんでした");
