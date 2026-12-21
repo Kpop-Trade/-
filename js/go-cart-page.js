@@ -7,19 +7,23 @@
   let activeGoOrderCount = Number(window.getGoOrderStatusCount?.()) || 0;
   let paintGeneration = 0;
 
-  function cartViewCacheKey() {
+  function cartViewCacheKey(campaignId = "official") {
     const uid = window.__readFirebaseUser?.()?.uid || window.currentUser?.uid || window.auth?.currentUser?.uid || "";
-    return `${CART_VIEW_CACHE_KEY}:${uid ? `user:${encodeURIComponent(uid)}` : "guest"}`;
+    return `${CART_VIEW_CACHE_KEY}:${campaignId}:${uid ? `user:${encodeURIComponent(uid)}` : "guest"}`;
   }
-  function cartStorageKey() {
+  function cartStorageKey(campaignId = "official") {
     const uid = window.__readFirebaseUser?.()?.uid || window.currentUser?.uid || "";
-    return uid ? `${CART_KEY}:user:${encodeURIComponent(uid)}` : CART_KEY;
+    const key = campaignId === "official" ? CART_KEY : `${CART_KEY}:${campaignId}`;
+    return uid ? `${key}:user:${encodeURIComponent(uid)}` : key;
   }
-  function readCartViewCache() {
+  function readCartViewCache(campaignId) {
     try {
-      const raw = JSON.parse(localStorage.getItem(cartViewCacheKey()) || "null");
-      return raw?.version === 1 && raw.detail && Array.isArray(raw.detail.lines) && Array.isArray(raw.detail.stored)
-        ? raw.detail
+      const raw = JSON.parse(localStorage.getItem(cartViewCacheKey(campaignId)) || "null");
+      return raw?.version === 1
+        && String(raw.detail?.campaignId || "official") === campaignId
+        && Array.isArray(raw.detail?.lines)
+        && Array.isArray(raw.detail?.stored)
+        ? { ...raw.detail, campaignId }
         : null;
     } catch (error) {
       console.warn("GO cart view cache read failed:", error?.name || error);
@@ -29,6 +33,7 @@
   function writeCartViewCache(data) {
     const detail = {
       ready: true,
+      campaignId: String(data.campaignId || "official"),
       active: !!data.active,
       recruitmentStatus: String(data.recruitmentStatus || "受付終了"),
       title: String(data.title || "公式 共同購入"),
@@ -58,7 +63,7 @@
       count: Math.max(0, Math.floor(Number(data.count) || 0))
     };
     try {
-      localStorage.setItem(cartViewCacheKey(), JSON.stringify({ version: 1, detail }));
+      localStorage.setItem(cartViewCacheKey(detail.campaignId), JSON.stringify({ version: 1, detail }));
     } catch (error) {
       console.warn("GO cart view cache save failed:", error?.name || error);
     }
@@ -66,7 +71,7 @@
   }
   function displayDetail(data = detail()) {
     if (data.ready) return writeCartViewCache(data);
-    const cached = readCartViewCache();
+    const cached = readCartViewCache(String(data.campaignId || "official"));
     if (!cached) return data;
     const stored = Array.isArray(data.stored) && (data.stored.length || !cached.stored.length)
       ? data.stored
@@ -112,9 +117,9 @@
   function decodeId(id) {
     try { return decodeURIComponent(String(id || "")); } catch (_) { return String(id || ""); }
   }
-  function readFallback() {
+  function readFallback(campaignId = "official") {
     try {
-      const raw = JSON.parse(localStorage.getItem(cartStorageKey()) || "null");
+      const raw = JSON.parse(localStorage.getItem(cartStorageKey(campaignId)) || "null");
       const items = Array.isArray(raw)
         ? raw
         : [raw?.items, raw?.cartItems, raw?.cart, raw?.lines, raw?.products].find(Array.isArray)
@@ -132,6 +137,7 @@
     const stored = readFallback();
     return {
       ready: false,
+      campaignId: "official",
       active: false,
       recruitmentStatus: "受付終了",
       title: "公式 共同購入",
@@ -314,7 +320,7 @@
   function shop() {
     const data = detail();
     if (data.ready && typeof window.openGoBankSheet === "function") {
-      window.openGoBankSheet();
+      window.openGoBankSheet(data.campaignId);
       return;
     }
     if (typeof window.openSearchPage === "function") window.openSearchPage();
@@ -327,8 +333,8 @@
       window.showToast?.("申し込む商品を選択してください", "info");
       return;
     }
-    if (typeof window.openGoCartCheckout === "function") await window.openGoCartCheckout(ids);
-    else window.openGoBankSheet?.();
+    if (typeof window.openGoCartCheckout === "function") await window.openGoCartCheckout(ids, data.campaignId);
+    else window.openGoBankSheet?.(data.campaignId);
   }
 
   document.getElementById("cart-page")?.addEventListener("click", (event) => {

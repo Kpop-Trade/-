@@ -197,6 +197,11 @@ function campaignPicker() {
 function campaignTitle(campaignId) {
   return String(state.campaignRecords.get(campaignId)?.title || campaignId || "共同購入");
 }
+function campaignSupportsOrderActions(campaignId) {
+  const id = String(campaignId || "");
+  const campaign = state.campaignRecords.get(id);
+  return id === "official" || campaign?.type === "official";
+}
 
 function campaignPhotoUrl(campaignId) {
   const campaign = state.campaignRecords.get(campaignId) || {};
@@ -573,7 +578,7 @@ function orderCard(order, shipmentGroup) {
   const buyerEmail = String(order.buyerEmail || "").trim();
   const contact = String(order.contact || "").trim();
   const distinctContact = contact && contact.toLowerCase() !== buyerEmail.toLowerCase() ? contact : "";
-  const canConfirmPayment = order.campaignId === "official"
+  const canConfirmPayment = campaignSupportsOrderActions(order.campaignId)
     && ["pending", "reported", "awaiting_payment"].includes(order.status);
   return `<article class="order-row" id="go-order-${esc(order.id)}">
     <button class="order-card-open" type="button" data-order-detail="${esc(order.id)}" aria-label="${esc(order.orderCode || order.id)} の注文詳細を開く">
@@ -1367,7 +1372,7 @@ async function saveNewRecruitment(button) {
 
 
 function canBulkSetStatus(order, nextStatus) {
-  if (order.campaignId !== "official" || order.status === nextStatus || order.status === "refunded") return false;
+  if (!campaignSupportsOrderActions(order.campaignId) || order.status === nextStatus || order.status === "refunded") return false;
   if (order.status === "refund_pending" && nextStatus !== "refund_pending") return false;
   if (nextStatus === "cancelled" && ["reported", "confirmed", "paid", "preparing", "shipped"].includes(order.status)) {
     return false;
@@ -1394,12 +1399,6 @@ function updateBulkStatusCount() {
 }
 
 function openBulkStatusSheet() {
-  if (state.campaignId !== "official") {
-    openSheet(`<div class="sheet-heading"><strong id="sheet-title">一括ステータス更新</strong></div>
-      <p class="warning-box">ステータス更新に対応しているのは公式共同購入のみです。</p>
-      <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>閉じる</button>`);
-    return;
-  }
   openSheet(`<div class="sheet-heading"><strong id="sheet-title">一括ステータス更新</strong></div>
     <p class="sheet-copy">${esc(campaignTitle(state.campaignId))}の注文が対象です。各注文をサーバー側で個別に検証して更新します。</p>
     <label class="campaign-schedule-field">変更後のステータス
@@ -1478,7 +1477,7 @@ function openOrderDetail(orderId) {
       ${canSplitShipmentGroup(shipmentGroup) ? `<button class="button button-outline" style="flex:1" type="button" data-manual-shipment-split="${esc(shipmentGroup.id)}">同梱を解除</button>` : ""}
     </div>` : ""}
     ${orderEmailHtml(order)}
-    ${order.campaignId === "official" ? `<div class="order-status-editor">
+    ${campaignSupportsOrderActions(order.campaignId) ? `<div class="order-status-editor">
       <label class="muted" for="order-status-${esc(order.id)}">ステータスを手動変更</label>
       <select class="field" id="order-status-${esc(order.id)}" aria-label="注文ステータス" data-status-select="${esc(order.id)}" ${order.status === "shipped" ? "disabled" : ""}>${statusOptions}</select>
       <button class="button" style="width:100%;margin-top:8px" type="button" data-status-save="${esc(order.id)}" ${order.status === "shipped" ? "disabled" : ""}>ステータスを更新</button>

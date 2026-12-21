@@ -1157,23 +1157,34 @@ service cloud.firestore {
       }
 
       match /goCart/{cartId} {
-        allow read: if cartId == 'current'
-          && isSignedIn()
-          && request.auth.uid == userId
-          && isNotSuspended();
-        allow create, update: if cartId == 'current'
-          && isSignedIn()
+        function goCartCampaignMatches(data) {
+          return data.campaignId is string
+            && (
+              (cartId == 'current' && data.campaignId == 'official')
+              || (
+                cartId.matches('^campaign_[A-Za-z0-9_-]{1,120}$')
+                && data.campaignId.matches('^[A-Za-z0-9_-]{1,120}$')
+                && cartId == 'campaign_' + data.campaignId
+              )
+            );
+        }
+        allow read: if isSignedIn()
           && request.auth.uid == userId
           && isNotSuspended()
+          && goCartCampaignMatches(resource.data);
+        allow create, update: if isSignedIn()
+          && request.auth.uid == userId
+          && isNotSuspended()
+          && goCartCampaignMatches(request.resource.data)
           && request.resource.data.keys().hasOnly(['campaignId', 'items', 'updatedAt'])
           && request.resource.data.campaignId is string
           && request.resource.data.items is list
           && request.resource.data.items.size() <= 100
           && request.resource.data.updatedAt is int;
-        allow delete: if cartId == 'current'
-          && isSignedIn()
+        allow delete: if isSignedIn()
           && request.auth.uid == userId
-          && isNotSuspended();
+          && isNotSuspended()
+          && goCartCampaignMatches(resource.data);
       }
 
       match /myCards/{cardId} {
