@@ -1262,10 +1262,13 @@ function cachedCheckoutShipping() {
   const shipping = data.shipping || {};
   const cached = {};
   ["name", "kana", "zip", "address1", "address2", "phone", "transferName", "contact"].forEach((key) => {
-    cached[key] = String(shipping[key] || profile[key] || local[key] || "");
+    const value = Object.prototype.hasOwnProperty.call(local, key)
+      ? local[key]
+      : shipping[key] || profile[key] || "";
+    cached[key] = String(value);
   });
-  cached.email = String(profile.email || profile.buyerEmail || data.email || local.email || local.buyerEmail || authEmail()).trim();
-  return cached;
+  cached.email = String(local.email || local.buyerEmail || profile.email || profile.buyerEmail || data.email || authEmail()).trim();
+  return { ...cached, ...(window.getSelectedAddressShipping?.() || {}) };
 }
 
 function refreshCheckoutShipping() {
@@ -1294,6 +1297,7 @@ function refreshCheckoutShipping() {
     const local = readCheckoutContactCache();
     if (shippingResult.error) console.warn("GO checkout shipping refresh failed", shippingResult.error?.code || shippingResult.error);
     if (contactResult.error) console.warn("GO checkout contact refresh failed", contactResult.error?.code || contactResult.error);
+    const selectedAddress = window.getSelectedAddressShipping?.(shipping) || {};
     const userData = window.userData || {};
     const saved = {
       ...(userData.profile || {}),
@@ -1312,10 +1316,17 @@ function refreshCheckoutShipping() {
       contact: "go-contact",
       email: "go-receipt-email"
     };
+    const shippingKeys = new Set(["name", "kana", "zip", "address1", "address2", "phone"]);
     Object.entries(fields).forEach(([key, id]) => {
       const input = document.getElementById(id);
       if (!input || input === document.activeElement || input.value !== input.dataset.checkoutSeed) return;
-      const value = saved[key] || local[key] || (key === "email" ? local.buyerEmail || authEmail() : "");
+      const value = Object.prototype.hasOwnProperty.call(selectedAddress, key)
+        ? selectedAddress[key]
+        : shippingKeys.has(key) && Object.prototype.hasOwnProperty.call(shipping, key)
+          ? shipping[key]
+          : Object.prototype.hasOwnProperty.call(local, key)
+            ? local[key]
+            : saved[key] || (key === "email" ? local.buyerEmail || authEmail() : "");
       input.value = String(value);
       input.dataset.checkoutSeed = input.value;
     });
@@ -1562,6 +1573,7 @@ async function submitOrder() {
           name: form.name, kana: form.kana, zip: form.zip, address1: form.address1, address2: form.address2, phone: form.phone,
           updatedAt: serverTimestamp()
         }, { merge: true });
+        await window.syncDefaultAddressFromShipping(form);
       } catch (error) {
         console.warn("GO account shipping sync failed:", error?.code || error);
         window.showToast?.("申込は完了しましたが、アカウントの配送先を更新できませんでした", "error");
