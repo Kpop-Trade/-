@@ -197,6 +197,7 @@ function ensureMyPageLoginButton(user) {
     import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-storage.js";
     import { getPersistentFirestore } from "./firestore-db.js?v=20261215-boot-freeze";
     import { initializeSocialFeed } from "./social-feed.js?v=20261220-shop-nav-label";
+    import { goCampaignStatus } from "./go-campaign-schedule.mjs?v=20261221-shop-official-campaigns";
     import {
       decodeDinoVector,
       deleteDinoVectorEntry,
@@ -12511,13 +12512,16 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
 
     const shopState = { category: "すべて", group: "すべて" };
     const shopCategories = ["すべて", "受付中", "ラキドロ", "受付終了"];
+    let shopCampaigns = [];
+    let shopCampaignsLoadState = "idle";
+    let shopCampaignsUnsubscribe = null;
     function shopIsLuckyDraw(item) {
       return /ラキドロ|lucky\s*draw/i.test(`${item.title} ${item.description || ""}`);
     }
     function shopFilterMatches(item) {
       if (shopState.group !== "すべて" && item.group && item.group !== shopState.group) return false;
-      if (shopState.category === "受付中" && item.ended) return false;
-      if (shopState.category === "受付終了" && !item.ended) return false;
+      if (shopState.category === "受付中" && (item.kind === "official" ? item.status !== "受付中" : item.ended)) return false;
+      if (shopState.category === "受付終了" && (item.kind === "official" ? item.status !== "受付終了" : !item.ended)) return false;
       if (shopState.category === "ラキドロ" && !shopIsLuckyDraw(item)) return false;
       return true;
     }
@@ -12544,6 +12548,43 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         priceText: "詳細は応募画面へ",
         price: 0
       };
+    }
+    function shopOfficialCampaignRecords() {
+      const records = shopCampaigns
+        .filter(({ data }) => data.type === "official" && data.deleted !== true && !data.deletedAt)
+        .map(({ id, data }) => {
+          const status = goCampaignStatus(data);
+          const price = Number(data.unitPrice);
+          return {
+            kind: "official",
+            id,
+            title: String(data.title || "公式共同購入"),
+            description: String(data.description || "公式共同購入 · 申し込み詳細はこちら"),
+            group: String(data.group || ""),
+            status,
+            ended: status === "受付終了",
+            image: String(data.coverImageUrl || (Array.isArray(data.imageUrls) ? data.imageUrls[0] : "") || ""),
+            price: Number.isFinite(price) && price > 0 ? price : 0,
+            priceText: "詳細は応募画面へ"
+          };
+        });
+      const legacy = shopOfficialRecord();
+      if (legacy && !records.some((item) => item.id === "official")) records.unshift(legacy);
+      return records;
+    }
+    function subscribeShopCampaigns() {
+      if (shopCampaignsLoadState === "loading" || shopCampaignsUnsubscribe) return;
+      shopCampaignsLoadState = "loading";
+      shopCampaignsUnsubscribe = onSnapshot(collection(db, "goCampaigns"), (snapshot) => {
+        shopCampaigns = snapshot.docs.map((entry) => ({ id: entry.id, data: entry.data() }));
+        shopCampaignsLoadState = "loaded";
+        if (window.currentPageTab === "shop") window.renderShopPage();
+      }, (error) => {
+        console.error("Shop official campaigns could not be loaded:", error);
+        shopCampaignsLoadState = "error";
+        shopCampaignsUnsubscribe = null;
+        if (window.currentPageTab === "shop") window.renderShopPage();
+      });
     }
     function shopOpenButton(item, classes, content) {
       return `<button type="button" class="${classes}" data-shop-open-kind="${escapeHtml(item.kind)}" data-shop-open-id="${escapeHtml(item.id)}">${content}</button>`;
@@ -12604,6 +12645,11 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       if (!page.__shopInteractionsBound) {
         page.__shopInteractionsBound = true;
         page.addEventListener("click", (event) => {
+          if (event.target.closest("[data-shop-retry]")) {
+            subscribeShopCampaigns();
+            window.renderShopPage();
+            return;
+          }
           const button = event.target.closest("[data-shop-open-kind]");
           if (button) window.openShopItem(button.dataset.shopOpenKind, button.dataset.shopOpenId);
         });
@@ -12622,9 +12668,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         }
       }
 
-      const official = shopOfficialRecord();
-      const items = official ? [official] : [];
-      const activeItems = items.filter((item) => !item.ended);
+      subscribeShopCampaigns();
       const groupOptions = ["すべて", "ILLIT"];
       const uniqueGroups = Array.from(new Set(groupOptions));
       if (!uniqueGroups.includes(shopState.group)) shopState.group = "すべて";
@@ -12635,6 +12679,18 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         `<button type="button" class="shop-category-chip${shopState.category === category ? " is-active" : ""}" aria-pressed="${shopState.category === category}" onclick="window.setShopCategory('${category}')">${category}</button>`
       ).join("");
 
+      if (shopCampaignsLoadState !== "loaded") {
+        track.innerHTML = "";
+        dots.innerHTML = "";
+        document.getElementById("shop-item-count").textContent = shopCampaignsLoadState === "error" ? "取得失敗" : "—";
+        grid.innerHTML = shopCampaignsLoadState === "error"
+          ? '<p class="shop-empty">募集情報を取得できませんでした。<button type="button" data-shop-retry>再読み込み</button></p>'
+          : '<p class="shop-empty">募集情報を読み込み中です…</p>';
+        return;
+      }
+
+      const items = shopOfficialCampaignRecords();
+      const activeItems = items.filter((item) => item.kind === "official" ? item.status === "受付中" : !item.ended);
       const featured = activeItems.slice(0, 6);
       track.innerHTML = featured.map((item) => {
         const image = item.image ? `<img class="shop-hero-image" src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">` : "";
