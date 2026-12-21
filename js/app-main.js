@@ -1977,6 +1977,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
               lpCheck.sold = false;
             });
             renderPosts();
+            writePostsCache(allPosts);
           } catch (e) { console.warn("bulk rollback error:", e); }
           return;
         }
@@ -1990,13 +1991,14 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
           await updateDoc(doc(db, "posts", postId), { joinsCount: increment(-1) });
           const lg = allPosts.find(x => x.id === postId);
           if (lg && typeof lg.joinsCount === "number") { lg.joinsCount = Math.max(0, lg.joinsCount - 1); renderPosts(); }
+          writePostsCache(allPosts);
         } catch (e) { console.warn("group joins clear warning:", e?.code || e); }
         return;
       }
       try {
         await updateDoc(doc(db, "posts", postId), { status: "active", isSold: false, sold: false });
         const lp = allPosts.find(x => x.id === postId);
-        if (lp) { lp.status = "active"; lp.isSold = false; lp.sold = false; renderPosts(); }
+        if (lp) { lp.status = "active"; lp.isSold = false; lp.sold = false; renderPosts(); writePostsCache(allPosts); }
       } catch (e) {
         // 申込者側は権限で失敗することがある → 出品者側の自動復旧で戻る
         console.warn("restorePostToActive error:", e?.code || e);
@@ -2023,7 +2025,7 @@ function postsEmptyHtml(msg, hint, extraClass = "") {
         const fresh = await getDocs(query(collection(db, "trades"), where("participants", "array-contains", uid), limit(50)));
         const busy = new Set(fresh.docs.map(d => d.data()).filter(t => t.status !== "cancelled").map(t => t.postId));
         for (const p of findTargets(busy)) {
-          try { await updateDoc(doc(db, "posts", p.id), { status: "active", isSold: false, sold: false }); p.status = "active"; p.isSold = false; p.sold = false; renderPosts(); }
+          try { await updateDoc(doc(db, "posts", p.id), { status: "active", isSold: false, sold: false }); p.status = "active"; p.isSold = false; p.sold = false; renderPosts(); writePostsCache(allPosts); }
           catch (e) { console.warn("healSoldPosts error:", e?.code || e); }
         }
       } catch (e) { console.warn("healSoldPosts fetch error:", e?.code || e); }
@@ -7091,6 +7093,7 @@ window.triggerHeartPop = function(button) {
         
         await deleteDoc(doc(db, "posts", postId)); 
         delete photoCache[postId];
+        forgetListedPost(postId);
         await logAdminAction("post_delete", postId, "");
         /* alert hidden */ console.log("削除しました。"); 
         loadAdminData();
@@ -7137,6 +7140,7 @@ window.triggerHeartPop = function(button) {
         await updateDoc(doc(db, "posts", postId), { status: "hidden", hiddenAt: serverTimestamp(), hiddenBy: currentUser.uid });
         const lp = allPosts.find(x => x.id === postId); if (lp) lp.status = "hidden";
         renderPosts();
+        writePostsCache(allPosts);
         await logAdminAction("post_hide", postId, "");
         /* alert hidden */ console.log("一時非公開にしました。");
         loadAdminData();
@@ -7148,6 +7152,7 @@ window.triggerHeartPop = function(button) {
         await updateDoc(doc(db, "posts", postId), { status: "active", hiddenAt: null });
         const lp = allPosts.find(x => x.id === postId); if (lp) lp.status = "active";
         renderPosts();
+        writePostsCache(allPosts);
         await logAdminAction("post_unhide", postId, "");
         /* alert hidden */ console.log("再公開しました。");
         loadAdminData();
@@ -7573,6 +7578,7 @@ window.triggerHeartPop = function(button) {
         const snap = await getDocs(collection(db, "posts", postId, "photos")); await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
         const js = await getDocs(collection(db, "posts", postId, "joins")); await Promise.all(js.docs.map(d => deleteDoc(d.ref)));
         await deleteDoc(doc(db, "posts", postId)); delete photoCache[postId];
+        forgetListedPost(postId);
         await deleteDoc(doc(db, "reports", reportId)); /* alert hidden */ console.log("削除しました。"); loadAdminData();
       } catch(e){}
     };
@@ -7644,6 +7650,7 @@ window.triggerHeartPop = function(button) {
         if (r.liked) likes.push(p.id);
         userData.likes = likes;
         saveUserData({ likes }).catch(() => {});
+        writePostsCache(allPosts);
       } catch (e) {
         console.warn("like error:", e?.code || e);
         showToast("いいねに失敗しました。時間をおいてもう一度お試しください。", "error");
@@ -13200,9 +13207,14 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       try {
         if (window.SWR && typeof window.SWR.readPosts === "function") return window.SWR.readPosts();
         const cached = JSON.parse(localStorage.getItem(POSTS_CACHE_KEY) || "null");
-        return Array.isArray(cached?.posts) && cached.posts.every(post => post && typeof post.id === "string")
-          ? cached.posts
-          : null;
+        const now = Date.now();
+        const savedAt = Number(cached?.savedAt);
+        const validPosts = Array.isArray(cached?.posts) && cached.posts.every(post => post && typeof post.id === "string");
+        if (!validPosts || !Number.isFinite(savedAt) || savedAt <= 0 || savedAt > now || now - savedAt >= 30 * 60 * 1000) {
+          localStorage.removeItem(POSTS_CACHE_KEY);
+          return null;
+        }
+        return cached.posts.slice(0, POSTS_PAGE);
       } catch (error) {
         console.warn("Could not read cached home posts:", error);
         try { localStorage.removeItem(POSTS_CACHE_KEY); } catch (_) {}
@@ -13238,12 +13250,12 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       if (idx >= 0) allPosts[idx] = Object.assign({}, allPosts[idx], post);
       else allPosts.unshift(post);
       postsHasLoaded = true;
-      try { if (window.SWR) window.SWR.upsertPost(idx >= 0 ? allPosts[idx] : post); } catch (_) {}
+      writePostsCache(allPosts);
       try { renderActivePostViews(); } catch (_) {}
     }
     function forgetListedPost(id) {
       assignAllPosts(allPosts.filter((item) => item && item.id !== id));
-      try { if (window.SWR) window.SWR.removePost(id); } catch (_) {}
+      writePostsCache(allPosts);
     }
     function postsErrorHtml(title, detail) {
       return `<div class="posts-status col-span-full p-4 m-2 bg-red-100 text-red-700 text-sm rounded-xl border border-red-300 text-center font-bold">⚠️ ${title}<br><span class="text-xs font-normal">${escapeHtml(detail || "")}</span><br><button type="button" onclick="window._retriedInitialPosts=false; window.loadPosts && window.loadPosts(true)" class="mt-2 text-xs underline text-red-600">再読み込み</button></div>`;
@@ -13305,7 +13317,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           try {
             // 1回目・2回目は orderBy、3回目はフォールバック
             snap = await fetchPostsSnap(reset, attempt < 2);
-            if (reset && snap.metadata?.fromCache && allPosts.length) {
+            if (reset && snap.metadata?.fromCache) {
               lastErr = new Error("cache-only");
               snap = null;
               continue;
@@ -14514,6 +14526,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         await updateDoc(doc(db, "posts", postId, "offers", offerId), { status: "accepted" });
         const i = allPosts.findIndex(x => x.id === postId);
         if (i >= 0) allPosts[i].price = Number(price);
+        writePostsCache(allPosts);
         showToast("値下げに同意し、価格を更新しました", "success");
         if (i >= 0) openDetailModal(i);
       } catch (e) { showToast("価格を更新できませんでした", "error"); }
@@ -17415,6 +17428,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
       await updateDoc(pref, { bundleBoxes: boxes, bundleLeft: left, status: "active" });
       const lp = allPosts.find(x => x.id === postId);
       if (lp) { lp.bundleBoxes = boxes; lp.bundleLeft = left; lp.status = "active"; }
+      writePostsCache(allPosts);
       return boxes;
     }
     async function revertBundleTrade(t) {
@@ -17484,6 +17498,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         }
       }
       renderPosts();
+      writePostsCache(allPosts);
     }
     async function bundleMarkedJpeg(baseUrl, boxes) {
       const raw = await drawBundleMarks(baseUrl, boxes);
@@ -17556,6 +17571,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
         p.bundleLeft = nextBoxes.filter(b => b.state === "open").length;
         window._bundlePick = new Set();
         renderPosts();
+        writePostsCache(allPosts);
         closeDetailModal();
         openTrade(ref.id);
         showToast("申し込みました。出品者の合意を待っています", "success");
@@ -17942,6 +17958,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           if (isDirectSale) { p.isSold = true; p.sold = true; }
           createdTradeId = directSaleTradeRef?.id || null;
           renderPosts();
+          writePostsCache(allPosts);
         }
       } catch (claimErr) {
         if (claimErr && (claimErr.message === "notactive" || claimErr.message === "notfound")) {
@@ -18118,6 +18135,7 @@ window.renderHomeThemeSections = function(entries, cardHtmlById) {
           transaction.set(joinRef, { uid: currentUser.uid, userName: getMyDisplayName(), bundleChoice: bc, createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() });
         });
         p.joinsCount = (typeof p.joinsCount === "number" ? p.joinsCount : 0) + 1;
+        writePostsCache(allPosts);
         (groupJoins[p.id] = groupJoins[p.id] || []).push({ id: currentUser.uid, userName: getMyDisplayName(), bundleChoice: bc });
         // 共同購入は応募後、双方の合意ボタンで進行
         const ref = await addDoc(collection(db, "trades"), {

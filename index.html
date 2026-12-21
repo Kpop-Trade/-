@@ -38,7 +38,7 @@
     })();
   </script>
   <script src="./js/boot-globals.js?v=202612140844"></script>
-  <script src="./js/swr-feed-cache.js?v=20261215-boot-freeze"></script>
+  <script src="./js/swr-feed-cache.js?v=20261221-recruits-cache-ttl"></script>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <script>
@@ -5487,7 +5487,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261220-profile-identity-cachefix"></script>
   <script src="./js/daily-gacha.js?v=20261220-three-pack"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261221-shop-official-campaigns1"></script>
+  <script type="module" src="./js/app-main.js?v=20261221-recruits-cache-ttl"></script>
   <script src="./js/x-in-app-browser.js?v=20261219-x-inapp"></script>
   <script type="module" src="./js/go-bank.js?v=20261221-go-orders-history"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261219-x-inapp"></script>
@@ -6182,6 +6182,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
               lpCheck.sold = false;
             });
             renderPosts();
+            writePostsCache(allPosts);
           } catch (e) { console.warn("bulk rollback error:", e); }
           return;
         }
@@ -6195,13 +6196,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           await updateDoc(doc(db, "posts", postId), { joinsCount: increment(-1) });
           const lg = allPosts.find(x => x.id === postId);
           if (lg && typeof lg.joinsCount === "number") { lg.joinsCount = Math.max(0, lg.joinsCount - 1); renderPosts(); }
+          writePostsCache(allPosts);
         } catch (e) { console.warn("group joins clear warning:", e?.code || e); }
         return;
       }
       try {
         await updateDoc(doc(db, "posts", postId), { status: "active", isSold: false, sold: false });
         const lp = allPosts.find(x => x.id === postId);
-        if (lp) { lp.status = "active"; lp.isSold = false; lp.sold = false; renderPosts(); }
+        if (lp) { lp.status = "active"; lp.isSold = false; lp.sold = false; renderPosts(); writePostsCache(allPosts); }
       } catch (e) {
         // 申込者側は権限で失敗することがある → 出品者側の自動復旧で戻る
         console.warn("restorePostToActive error:", e?.code || e);
@@ -6228,7 +6230,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const fresh = await getDocs(query(collection(db, "trades"), where("participants", "array-contains", uid)));
         const busy = new Set(fresh.docs.map(d => d.data()).filter(t => t.status !== "cancelled").map(t => t.postId));
         for (const p of findTargets(busy)) {
-          try { await updateDoc(doc(db, "posts", p.id), { status: "active", isSold: false, sold: false }); p.status = "active"; p.isSold = false; p.sold = false; renderPosts(); }
+          try { await updateDoc(doc(db, "posts", p.id), { status: "active", isSold: false, sold: false }); p.status = "active"; p.isSold = false; p.sold = false; renderPosts(); writePostsCache(allPosts); }
           catch (e) { console.warn("healSoldPosts error:", e?.code || e); }
         }
       } catch (e) { console.warn("healSoldPosts fetch error:", e?.code || e); }
@@ -8736,6 +8738,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         
         await deleteDoc(doc(db, "posts", postId)); 
         delete photoCache[postId];
+        forgetListedPost(postId);
         await logAdminAction("post_delete", postId, "");
         /* alert hidden */ console.log("削除しました。"); 
         loadAdminData();
@@ -8782,6 +8785,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         await updateDoc(doc(db, "posts", postId), { status: "hidden", hiddenAt: serverTimestamp(), hiddenBy: currentUser.uid });
         const lp = allPosts.find(x => x.id === postId); if (lp) lp.status = "hidden";
         renderPosts();
+        writePostsCache(allPosts);
         await logAdminAction("post_hide", postId, "");
         /* alert hidden */ console.log("一時非公開にしました。");
         loadAdminData();
@@ -8793,6 +8797,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         await updateDoc(doc(db, "posts", postId), { status: "active", hiddenAt: null });
         const lp = allPosts.find(x => x.id === postId); if (lp) lp.status = "active";
         renderPosts();
+        writePostsCache(allPosts);
         await logAdminAction("post_unhide", postId, "");
         /* alert hidden */ console.log("再公開しました。");
         loadAdminData();
@@ -9066,6 +9071,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         const snap = await getDocs(collection(db, "posts", postId, "photos")); await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
         const js = await getDocs(collection(db, "posts", postId, "joins")); await Promise.all(js.docs.map(d => deleteDoc(d.ref)));
         await deleteDoc(doc(db, "posts", postId)); delete photoCache[postId];
+        forgetListedPost(postId);
         await deleteDoc(doc(db, "reports", reportId)); /* alert hidden */ console.log("削除しました。"); loadAdminData();
       } catch(e){}
     };
@@ -9137,6 +9143,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         if (r.liked) likes.push(p.id);
         userData.likes = likes;
         saveUserData({ likes }).catch(() => {});
+        writePostsCache(allPosts);
       } catch (e) {
         console.warn("like error:", e?.code || e);
         showToast("いいねに失敗しました。時間をおいてもう一度お試しください。", "error");
@@ -12739,9 +12746,14 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       try {
         if (window.SWR && typeof window.SWR.readPosts === "function") return window.SWR.readPosts();
         const cached = JSON.parse(localStorage.getItem(POSTS_CACHE_KEY) || "null");
-        return Array.isArray(cached?.posts) && cached.posts.every(post => post && typeof post.id === "string")
-          ? cached.posts
-          : null;
+        const now = Date.now();
+        const savedAt = Number(cached?.savedAt);
+        const validPosts = Array.isArray(cached?.posts) && cached.posts.every(post => post && typeof post.id === "string");
+        if (!validPosts || !Number.isFinite(savedAt) || savedAt <= 0 || savedAt > now || now - savedAt >= 30 * 60 * 1000) {
+          localStorage.removeItem(POSTS_CACHE_KEY);
+          return null;
+        }
+        return cached.posts.slice(0, POSTS_PAGE);
       } catch (error) {
         console.warn("Could not read cached home posts:", error);
         try { localStorage.removeItem(POSTS_CACHE_KEY); } catch (_) {}
@@ -12777,12 +12789,12 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       if (idx >= 0) allPosts[idx] = Object.assign({}, allPosts[idx], post);
       else allPosts.unshift(post);
       postsHasLoaded = true;
-      try { if (window.SWR) window.SWR.upsertPost(idx >= 0 ? allPosts[idx] : post); } catch (_) {}
+      writePostsCache(allPosts);
       try { renderActivePostViews(); } catch (_) {}
     }
     function forgetListedPost(id) {
       assignAllPosts(allPosts.filter((item) => item && item.id !== id));
-      try { if (window.SWR) window.SWR.removePost(id); } catch (_) {}
+      writePostsCache(allPosts);
     }
     async function loadPosts(reset = true) {
       console.log("loadPosts called, reset=", reset);
@@ -12821,7 +12833,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
             new Promise((_, rej) => setTimeout(() => rej(new Error("通信がタイムアウトしました")), 20000))
           ]);
           snap = await fetchWithTimeout();
-          if (reset && snap.metadata?.fromCache && allPosts.length) {
+          if (reset && snap.metadata?.fromCache) {
             postsHasLoaded = true;
             loadingPosts = false;
             if ((window.__swrServerAttempts || 0) < 2) {
@@ -13719,6 +13731,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         await updateDoc(doc(db, "posts", postId, "offers", offerId), { status: "accepted" });
         const i = allPosts.findIndex(x => x.id === postId);
         if (i >= 0) allPosts[i].price = Number(price);
+        writePostsCache(allPosts);
         showToast("値下げに同意し、価格を更新しました", "success");
         if (i >= 0) openDetailModal(i);
       } catch (e) { showToast("価格を更新できませんでした", "error"); }
@@ -14599,6 +14612,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
       await updateDoc(pref, { bundleBoxes: boxes, bundleLeft: left, status: "active" });
       const lp = allPosts.find(x => x.id === postId);
       if (lp) { lp.bundleBoxes = boxes; lp.bundleLeft = left; lp.status = "active"; }
+      writePostsCache(allPosts);
       return boxes;
     }
     async function revertBundleTrade(t) {
@@ -14668,6 +14682,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         }
       }
       renderPosts();
+      writePostsCache(allPosts);
     }
     async function bundleMarkedJpeg(baseUrl, boxes) {
       const raw = await drawBundleMarks(baseUrl, boxes);
@@ -14740,6 +14755,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         p.bundleLeft = nextBoxes.filter(b => b.state === "open").length;
         window._bundlePick = new Set();
         renderPosts();
+        writePostsCache(allPosts);
         closeDetailModal();
         openTrade(ref.id);
         showToast("申し込みました。出品者の合意を待っています", "success");
@@ -15119,6 +15135,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           if (isDirectSale) { p.isSold = true; p.sold = true; }
           createdTradeId = directSaleTradeRef?.id || null;
           renderPosts();
+          writePostsCache(allPosts);
         }
       } catch (claimErr) {
         if (claimErr && (claimErr.message === "notactive" || claimErr.message === "notfound")) {
@@ -15261,6 +15278,7 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           transaction.set(joinRef, { uid: currentUser.uid, userName: getMyDisplayName(), bundleChoice: bc, createdAt: serverTimestamp(), deviceId: getOrCreateDeviceId() });
         });
         p.joinsCount = (typeof p.joinsCount === "number" ? p.joinsCount : 0) + 1;
+        writePostsCache(allPosts);
         (groupJoins[p.id] = groupJoins[p.id] || []).push({ id: currentUser.uid, userName: getMyDisplayName(), bundleChoice: bc });
         // 共同購入は応募後、双方の合意ボタンで進行
         const ref = await addDoc(collection(db, "trades"), {
