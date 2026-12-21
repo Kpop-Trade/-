@@ -363,3 +363,13 @@
     }
   });
 })();
+
+/* proxy service bootstrap (period-limited goods proxy) */
+(function loadProxyService() {
+  if (window.__proxyBootRequested) return;
+  window.__proxyBootRequested = true;
+  var s = document.createElement("script");
+  s.src = "./js/proxy/proxy-boot.js?v=20261221-proxy1";
+  s.async = true;
+  document.head.appendChild(s);
+})();

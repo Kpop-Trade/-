@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
   <link rel="stylesheet" href="./css/go-admin.css?v=20261221-admin-auth-isolation">
   <link rel="stylesheet" href="./css/admin.css?v=20261220-mobile-admin">
+  <link rel="stylesheet" href="./css/proxy-service.css?v=20261221-proxy1">
   <title>MyBias 管理コンソール</title>
 </head>
 <body>
@@ -39,6 +40,23 @@
       <p id="frame-status" class="frame-status" role="status" aria-live="polite"></p>
     </section>
   </main>
+  <script src="./js/proxy/proxy-service-config.js?v=20261221-proxy1"></script>
+  <script src="./js/proxy/proxy-admin.js?v=20261221-proxy1"></script>
   <script type="module" src="./js/admin.js?v=20261221-admin-auth-isolation"></script>
+  <script>
+    (function mountProxyAdminWhenReady() {
+      const tryMount = () => {
+        const host = document.querySelector("#console") || document.querySelector("main.page");
+        if (host && window.ProxyAdmin) {
+          window.ProxyAdmin.mount(host);
+          return true;
+        }
+        return false;
+      };
+      if (tryMount()) return;
+      const iv = setInterval(() => { if (tryMount()) clearInterval(iv); }, 400);
+      setTimeout(() => clearInterval(iv), 20000);
+    })();
+  </script>
 </body>
 </html>

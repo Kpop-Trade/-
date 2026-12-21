@@ -1,0 +1,166 @@
+/* 期間限定グッズ代行仲介 — 専用スタイル（index を重くしない） */
+.proxy-service-banner {
+  display: none;
+  margin: 10px 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fdf2f6 0%, #f5f3ff 100%);
+  border: 1px solid #f0d4e0;
+  color: #3f3f46;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.proxy-service-banner.is-visible {
+  display: block;
+}
+.proxy-service-banner strong {
+  color: #c93863;
+}
+.proxy-service-tab[hidden],
+.proxy-service-entry[hidden] {
+  display: none !important;
+}
+
+.proxy-deal-card {
+  background: #fff;
+  border: 1px solid #ececf1;
+  border-radius: 16px;
+  padding: 14px;
+  margin: 10px 0;
+}
+.proxy-deal-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #f4f4f5;
+  color: #52525b;
+}
+.proxy-deal-status[data-status="open"] { background: #ecfdf5; color: #047857; }
+.proxy-deal-status[data-status="matched"] { background: #eff6ff; color: #1d4ed8; }
+.proxy-deal-status[data-status="arrived_venue"] { background: #fef3c7; color: #b45309; }
+.proxy-deal-status[data-status="handed_over"] { background: #fce7f3; color: #be185d; }
+.proxy-deal-status[data-status="completed"] { background: #f4f4f5; color: #71717a; }
+.proxy-deal-status[data-status="cancelled"] { background: #fef2f2; color: #b91c1c; }
+
+.proxy-payment-lock {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fafafa;
+  border: 1px dashed #d4d4d8;
+  color: #71717a;
+  font-size: 13px;
+  text-align: center;
+}
+.proxy-payment-lock.is-unlocked {
+  border-style: solid;
+  border-color: #86efac;
+  background: #f0fdf4;
+  color: #166534;
+}
+.proxy-payment-lock a {
+  color: #c93863;
+  word-break: break-all;
+}
+
+.proxy-notice {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.proxy-loc-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.proxy-loc-map {
+  height: 180px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #f4f4f5;
+  margin-top: 8px;
+}
+.proxy-loc-meta {
+  font-size: 12px;
+  color: #71717a;
+  margin-top: 6px;
+}
+.proxy-ios-hint {
+  font-size: 11px;
+  color: #a1a1aa;
+  margin-top: 4px;
+}
+
+/* admin */
+.proxy-admin-panel {
+  margin: 16px 0;
+  padding: 16px;
+  background: #fff;
+  border: 1px solid #ececf1;
+  border-radius: 14px;
+}
+.proxy-admin-panel h3 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  color: #18181b;
+}
+.proxy-admin-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+  align-items: center;
+}
+.proxy-admin-row label {
+  font-size: 13px;
+  color: #52525b;
+  min-width: 110px;
+}
+.proxy-admin-row input[type="text"],
+.proxy-admin-row input[type="number"],
+.proxy-admin-row input[type="datetime-local"] {
+  flex: 1;
+  min-width: 160px;
+  padding: 8px 10px;
+  border: 1px solid #e4e4e7;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.proxy-admin-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.proxy-admin-actions button {
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #ececf1;
+  background: #fff;
+  color: #c93863;
+  font-weight: 600;
+  cursor: pointer;
+}
+.proxy-admin-actions button.primary {
+  background: #c93863;
+  color: #fff;
+  border-color: #c93863;
+}
+.proxy-admin-status {
+  font-size: 12px;
+  color: #71717a;
+  margin-top: 8px;
+}
