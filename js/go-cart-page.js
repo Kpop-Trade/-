@@ -115,7 +115,7 @@
     const shipping = checked.length ? Number(data.shippingFee) || 0 : 0;
     const total = goods + shipping;
     const ordersLink = activeGoOrderCount > 0
-      ? `<button type="button" class="cart-go-orders-link" data-cart-orders>共同購入の申込状況を見る（${esc(activeGoOrderCount)}件）</button>`
+      ? `<button type="button" class="cart-go-orders-link" data-cart-orders>共同購入の注文情報を見る（${esc(activeGoOrderCount)}件）</button>`
       : "";
     const availableLines = lines.filter((line) => line.available);
     const allOn = availableLines.length > 0 && checked.length === availableLines.length;
