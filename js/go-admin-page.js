@@ -1766,7 +1766,7 @@ onAuthStateChanged(auth, async (user) => {
       if (app) {
         app.innerHTML = `<section class="panel">${user ? "管理者専用ページです。トップへ戻ります。" : "管理者認証が必要です。トップへ戻ります。"}</section>`;
       }
-      window.setTimeout(() => { window.location.replace("./"); }, 900);
+      window.setTimeout(() => { (window.__adminLocationReplace || window.location.replace.bind(window.location))("./"); }, 900);
       return;
     }
     authorized = true;
