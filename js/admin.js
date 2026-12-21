@@ -21,6 +21,18 @@ const LEGACY_GROUPS = {
 };
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
+let authorizedSession = false;
+const __adminLocationReplace = window.location.replace.bind(window.location);
+window.location.replace = (url) => {
+  const next = String(url || "");
+  const path = next.split(/[?#]/)[0];
+  const goesHome = path === "./" || path === "/" || path === "" || path.endsWith("/index.html") || path === ".";
+  if (goesHome && (authorizedSession || document.getElementById("console"))) {
+    console.warn("Blocked home redirect while admin console is active:", next);
+    return;
+  }
+  return __adminLocationReplace(url);
+};
 const $ = (selector) => document.querySelector(selector);
 const frame = $("#admin-frame");
 const frameShell = $(".frame-shell");
@@ -32,7 +44,6 @@ let navigationVersion = 0;
 let accessRedirectTimer = 0;
 let showingLegacy = false;
 let authGateReady = false;
-let authorizedSession = false;
 
 function setStatus(message) {
   accessState.hidden = false;
@@ -50,7 +61,7 @@ function scheduleHomeRedirect(message) {
   // 認証復元前の一時的な null では飛ばさない。確定後のみ。
   accessRedirectTimer = window.setTimeout(() => {
     if (authorizedSession) return;
-    window.location.replace("./");
+    __adminLocationReplace("./");
   }, 1500);
 }
 
