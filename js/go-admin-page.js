@@ -1181,9 +1181,16 @@ async function encodeCampaignImage(source, width, height) {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("画像を処理できませんでした。");
   context.drawImage(source, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.82));
-  if (!blob || blob.type !== "image/webp") throw new Error("この端末ではWebP画像を作成できません。");
-  return blob;
+  let webpBlob = null;
+  try {
+    webpBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.82));
+  } catch {
+    // Fall back to JPEG when this browser cannot encode WebP.
+  }
+  if (webpBlob?.type === "image/webp") return webpBlob;
+  const jpegBlob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.84));
+  if (!jpegBlob || jpegBlob.type !== "image/jpeg") throw new Error("画像を作成できませんでした。");
+  return jpegBlob;
 }
 
 async function uploadCampaignImage(file) {
@@ -1197,7 +1204,8 @@ async function uploadCampaignImage(file) {
     bitmap.close();
   }
   const formData = new FormData();
-  formData.append("file", blob, "image.webp");
+  const extension = blob.type === "image/webp" ? "webp" : "jpg";
+  formData.append("file", blob, `image.${extension}`);
   formData.append("kind", "image");
   formData.append("uid", user.uid);
   const response = await fetch(CAMPAIGN_IMAGE_UPLOAD_WORKER, {
