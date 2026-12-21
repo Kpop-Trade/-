@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-title" content="MyBias 管理">
   <link rel="manifest" href="./go-admin.webmanifest">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./css/go-admin.css?v=20261221-fix-recruitment-create">
+  <link rel="stylesheet" href="./css/go-admin.css?v=20261221-admin-auth-isolation">
   <title>MyBias 管理 | 共同購入</title>
 </head>
 <body>
@@ -42,21 +42,20 @@
             <button class="seg-btn" type="button" data-go-sub="shipping">発送</button>
             <button class="seg-btn" type="button" data-go-sub="history">履歴</button>
           </div>
-          <div class="campaign-filter"></div>
-          <section id="orders" class="go-sub-pane"></section>
-          <section id="shipping" class="go-sub-pane" hidden></section>
-          <section id="history" class="go-sub-pane" hidden></section>
+          <div id="orders"></div>
+          <div id="shipping" hidden></div>
+          <div id="history" hidden></div>
         </section>
         <section id="users" class="tab-pane" hidden></section>
         <section id="other" class="tab-pane" hidden></section>
       </div>
-      <nav class="bottom-nav" aria-label="メインナビゲーション">
+      <nav class="bottom-nav" aria-label="管理メニュー">
         <button class="nav-item is-active" type="button" data-main-tab="overview">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
           <span>概要</span>
         </button>
         <button class="nav-item" type="button" data-main-tab="go">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
           <span>共同購入</span>
         </button>
         <button class="nav-item" type="button" data-main-tab="users">
@@ -92,6 +91,6 @@
       </div>
     </form>
   </dialog>
-  <script type="module" src="./js/go-admin-page.js?v=20261221-fix-recruitment-create"></script>
+  <script type="module" src="./js/go-admin-page.js?v=20261221-admin-auth-isolation"></script>
 </body>
 </html>
