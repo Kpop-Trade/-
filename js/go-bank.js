@@ -1562,6 +1562,7 @@ async function submitOrder() {
         transferName: form.transfer
       }
     });
+    clearBuyerOrderCaches(uid());
     if (form.sync) {
       try {
         await setDoc(doc(db(), "users", uid(), "private", "shipping"), {
@@ -1761,15 +1762,103 @@ async function myOrders(orderId = "", ownerUid = uid()) {
       orders.push({ id: targetSnap.id, ...targetSnap.data() });
     }
   }
-  return orders.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+  const sorted = orders.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+  if (ownerUid && ownerUid === buyerOrderCacheOwnerUid && ownerUid === uid()) {
+    writeBuyerOrderCaches(ownerUid, sorted);
+  }
+  return sorted;
 }
 const ACTIVE_ORDER_STATUSES = new Set(["pending", "awaiting_payment", "reported", "confirmed", "paid", "preparing", "shipped", "refund_pending"]);
 const COMPLETED_ORDER_STATUSES = new Set(["completed", "refunded"]);
 const CANCELLED_ORDER_STATUSES = new Set(["expired", "cancelled"]);
+const BUYER_ORDER_CACHE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 let buyerOrderViewMode = "active";
 let orderHistoryFilter = "all";
 let activeGoOrderCount = 0;
 let goOrderCountRefreshId = 0;
+let buyerOrderRenderId = 0;
+let buyerOrderCacheOwnerUid = "";
+function buyerOrderCacheKey(ownerUid, mode) {
+  const prefix = mode === "history" ? "mybias_purchase_history_v1_" : "mybias_orders_v1_";
+  return `${prefix}${ownerUid}`;
+}
+function clearBuyerOrderCaches(ownerUid) {
+  if (!ownerUid) return;
+  for (const mode of ["active", "history"]) {
+    try {
+      localStorage.removeItem(buyerOrderCacheKey(ownerUid, mode));
+    } catch (error) {
+      console.warn("GO order cache clear failed:", error?.name || error);
+    }
+  }
+}
+function serializeOrderCacheValue(value) {
+  if (value && typeof value.toDate === "function") {
+    return { __goOrderCacheDate: value.toDate().toISOString() };
+  }
+  if (value instanceof Date) return { __goOrderCacheDate: value.toISOString() };
+  if (Array.isArray(value)) return value.map(serializeOrderCacheValue);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, serializeOrderCacheValue(item)]));
+  }
+  return value;
+}
+function reviveOrderCacheValue(value) {
+  if (Array.isArray(value)) return value.map(reviveOrderCacheValue);
+  if (value && typeof value === "object") {
+    if (typeof value.__goOrderCacheDate === "string") {
+      const date = new Date(value.__goOrderCacheDate);
+      return Number.isNaN(date.getTime()) ? null : date;
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, reviveOrderCacheValue(item)]));
+  }
+  return value;
+}
+function readBuyerOrderCache(ownerUid, mode) {
+  if (!ownerUid) return null;
+  const key = buyerOrderCacheKey(ownerUid, mode);
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const cached = JSON.parse(raw);
+    const valid = cached && Number.isFinite(cached.savedAt) &&
+      cached.savedAt <= Date.now() + 5 * 60 * 1000 &&
+      Date.now() - cached.savedAt <= BUYER_ORDER_CACHE_MAX_AGE &&
+      Array.isArray(cached.orders) && cached.orders.length <= 50 &&
+      cached.orders.every((order) => order && typeof order.id === "string" && typeof order.status === "string");
+    if (!valid) {
+      localStorage.removeItem(key);
+      return null;
+    }
+    return cached.orders.map(reviveOrderCacheValue);
+  } catch (error) {
+    console.warn("GO order cache read failed:", error?.name || error);
+    try { localStorage.removeItem(key); } catch (removeError) {
+      console.warn("GO order cache cleanup failed:", removeError?.name || removeError);
+    }
+    return null;
+  }
+}
+function writeBuyerOrderCaches(ownerUid, orders) {
+  if (!ownerUid) return;
+  let cachedOrders;
+  try {
+    cachedOrders = serializeOrderCacheValue(orders.slice(0, 50));
+  } catch (error) {
+    console.warn("GO order cache serialization failed:", error?.name || error);
+    return;
+  }
+  for (const mode of ["active", "history"]) {
+    try {
+      localStorage.setItem(buyerOrderCacheKey(ownerUid, mode), JSON.stringify({
+        savedAt: Date.now(),
+        orders: cachedOrders
+      }));
+    } catch (error) {
+      console.warn("GO order cache save failed:", error?.name || error);
+    }
+  }
+}
 function publishGoOrderCount(orders) {
   activeGoOrderCount = orders.filter((order) => ACTIVE_ORDER_STATUSES.has(order.status)).length;
   const badge = document.getElementById("mypage-go-orders-badge");
@@ -1975,13 +2064,8 @@ function bindReceiptEmailControls() {
     button.onclick = () => saveBuyerReceiptEmail(button.getAttribute("data-save-receipt-email"), button);
   });
 }
-async function renderMyOrders(orderId = "", orderMode = buyerOrderViewMode) {
-  buyerOrderViewMode = orderMode;
-  buyerSelectedOrderId = orderId;
-  setSheetMode("orders", orderMode, !!orderId);
-  title(orderId ? "" : orderMode === "history" ? "購入履歴" : "注文情報");
-  body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
-  const orders = await myOrders(orderId);
+async function paintMyOrders(orders, orderId, orderMode, renderId, loadPrivateDetails) {
+  if (renderId !== buyerOrderRenderId) return;
   publishGoOrderCount(orders);
   if (orderId) {
     const order = orders.find((row) => row.id === orderId);
@@ -1992,7 +2076,10 @@ async function renderMyOrders(orderId = "", orderMode = buyerOrderViewMode) {
       }
       setSheetMode("orders", orderMode, true);
       title(order.orderCode || order.id);
-      const refundBank = orderMode !== "history" && order.status === "refund_pending" ? await loadRefundBank(order.id) : null;
+      const refundBank = loadPrivateDetails && orderMode !== "history" && order.status === "refund_pending"
+        ? await loadRefundBank(order.id)
+        : null;
+      if (renderId !== buyerOrderRenderId) return;
       const shipmentGroup = buildShipmentGroups(orders).find((group) => group.orders.some((row) => row.id === order.id));
       const shippedOrder = shipmentGroup?.orders.slice().reverse().find((row) => row.status === "shipped" && row.trackingNumber);
       body().innerHTML = buyerOrderDetailHtml(order, refundBank, orderMode, shippedOrder || order);
@@ -2015,7 +2102,7 @@ async function renderMyOrders(orderId = "", orderMode = buyerOrderViewMode) {
       });
       bindReceiptEmailControls();
       bindGallery(body());
-      if (orderMode !== "history" && order.status === "awaiting_payment") revealBank(order);
+      if (loadPrivateDetails && orderMode !== "history" && order.status === "awaiting_payment") revealBank(order);
       return;
     }
   }
@@ -2024,6 +2111,40 @@ async function renderMyOrders(orderId = "", orderMode = buyerOrderViewMode) {
   setSheetMode("orders", orderMode, false);
   title(orderMode === "history" ? "購入履歴" : "注文情報");
   renderBuyerOrderList(orders, orderMode);
+}
+function showBuyerOrderLoadError(orderId, orderMode, hasCache) {
+  const content = `<div class="go-order-load-error" role="alert">注文情報を読み込めませんでした。<button type="button" class="go-bank-textbtn" data-retry-go-orders>再試行</button></div>`;
+  if (hasCache) {
+    body().insertAdjacentHTML("afterbegin", content);
+  } else {
+    body().innerHTML = content;
+  }
+  body().querySelector("[data-retry-go-orders]")?.addEventListener("click", () => {
+    renderMyOrders(orderId, orderMode);
+  });
+}
+async function renderMyOrders(orderId = "", orderMode = buyerOrderViewMode) {
+  buyerOrderViewMode = orderMode;
+  buyerSelectedOrderId = orderId;
+  const renderId = ++buyerOrderRenderId;
+  const ownerUid = uid();
+  setSheetMode("orders", orderMode, !!orderId);
+  title(orderId ? "" : orderMode === "history" ? "購入履歴" : "注文情報");
+  const cachedOrders = readBuyerOrderCache(ownerUid, orderMode);
+  if (cachedOrders) {
+    await paintMyOrders(cachedOrders, orderId, orderMode, renderId, false);
+  } else {
+    body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
+  }
+  try {
+    const orders = await myOrders(orderId, ownerUid);
+    if (renderId !== buyerOrderRenderId || uid() !== ownerUid) return;
+    await paintMyOrders(orders, orderId, orderMode, renderId, true);
+  } catch (error) {
+    console.warn("go order read:", error?.code || error);
+    if (renderId !== buyerOrderRenderId || uid() !== ownerUid) return;
+    showBuyerOrderLoadError(orderId, orderMode, !!cachedOrders);
+  }
 }
 function openOrderStatus(orderId = "") {
   if (!uid()) {
@@ -2120,6 +2241,7 @@ async function reportOrder(id, button) {
       transferMemo: document.getElementById("go-memo-" + id)?.value.trim() || "",
       updatedAt: serverTimestamp()
     });
+    clearBuyerOrderCaches(uid());
     await renderMyOrders(id, buyerOrderViewMode);
   } catch (error) {
     button.disabled = false;
@@ -2444,8 +2566,13 @@ function observeCartAuth() {
   onAuthStateChanged(auth, (user) => {
     const nextUid = String(user?.uid || "");
     if (cartAuthResolved && nextUid === cartOwnerUid) return;
+    if (cartAuthResolved && cartOwnerUid && cartOwnerUid !== nextUid) {
+      clearBuyerOrderCaches(cartOwnerUid);
+      buyerOrderRenderId++;
+    }
     cartAuthResolved = true;
     cartOwnerUid = nextUid;
+    buyerOrderCacheOwnerUid = nextUid;
     syncCartForCurrentCampaign();
     refreshGoOrderStatusCount(nextUid).catch((error) => {
       console.warn("GO order count read failed", error?.code || error);
