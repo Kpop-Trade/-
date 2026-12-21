@@ -257,7 +257,6 @@
         <h2>${esc(data.title || "公式 共同購入")}</h2>
         <p class="cart-group-note">募集状態：${esc(data.recruitmentStatus || "受付終了")}</p>
         <p class="cart-group-note">同時発送される商品をまとめました。入金確認後にまとめて発送します。</p>
-        ${data.roundReady ? `<p class="cart-group-note">ラウンド${esc(data.round)} · 次の枠まであと${esc(data.remainingMembers)}メンバー</p>` : `<p class="cart-group-note">${data.roundInventoryError ? "販売状況を取得できませんでした。公式共同購入を開いて再試行してください。" : "販売状況を確認中です。確認できるまでお申し込みいただけません。"}</p>`}
         ${rows || `<p class="cart-group-note">申し込める商品はありません。</p>`}
         <button type="button" class="cart-outline" data-cart-checkout ${!cached && checked.length && data.ready && data.active && checked.every((line) => line.available) ? "" : "disabled"}>今すぐ申し込む</button>
       </section>

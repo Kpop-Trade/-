@@ -194,6 +194,12 @@
   font-size: 12px;
   line-height: 1.5;
 }
+.go-bank-payment-method {
+  margin: 10px 0 0;
+  color: #475467;
+  font-size: 12px;
+  font-weight: 700;
+}
 .go-bank-card { border-color: #e5e7eb; background: #f9fafb; color: #111827; margin-top: 10px; }
 .go-bank-label { display: block; margin: 12px 0 4px; font-size: 12px; font-weight: 800; color: #111827; }
 .go-bank-body input, .go-bank-body textarea, .go-bank-body select {

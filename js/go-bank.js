@@ -27,6 +27,7 @@ const STATUS_LABEL = {
 const MEMBERS = ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"];
 const RECEIPT_EMAIL_MISSING = "メールアドレス未登録";
 const CHECKOUT_SHIPPING_TIMEOUT_MS = 10000;
+const ROUND_INVENTORY_TIMEOUT_MS = 8000;
 const PROGRESS_STEPS = [
   ["recruiting", "募集・確認中"],
   ["collecting", "振込受付中"],
@@ -217,11 +218,12 @@ function roundState() {
   };
 }
 function hasRoundInventory() {
-  return !!roundInventory
-    && typeof roundInventory === "object"
-    && !!roundInventory.counts
-    && typeof roundInventory.counts === "object"
-    && !Array.isArray(roundInventory.counts);
+  if (!roundInventory || typeof roundInventory !== "object" || Array.isArray(roundInventory)) return false;
+  const counts = roundInventory?.counts;
+  return !!counts
+    && typeof counts === "object"
+    && !Array.isArray(counts)
+    && offeredMembers().every((member) => Number.isSafeInteger(counts[member.id]) && counts[member.id] >= 0);
 }
 function memberAvailable(memberId) {
   if (!hasRoundInventory() || roundInventoryError) return campaignAccepting();
@@ -1146,8 +1148,7 @@ function renderShop() {
   const scrollTop = body()?.scrollTop || 0;
   body().innerHTML = `
     ${galleryHtml(campaignPhotos())}
-    <div class="go-bank-note">支払い方法は<strong>銀行振込限定</strong>です。他の決済は使えません。商品をカートに入れてから、内容を確認して申し込みます。</div>
-    ${policyCard()}
+    <p class="go-bank-payment-method">支払い方法:銀行振込</p>
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
     <div class="go-shop-list">
       ${members.map((m) => {
@@ -1181,6 +1182,7 @@ function renderShop() {
       <button type="button" class="go-bank-submit" id="go-open-cart">カートを見る（${esc(cartCount())}）</button>
       <button type="button" class="go-bank-textbtn go-orders-link" id="go-orders-btn">注文情報を見る</button>
     </div>
+    ${policyCard()}
   `;
   body().querySelectorAll("[data-draft-dec]").forEach((button) => {
     button.onclick = () => {
@@ -1215,10 +1217,8 @@ function renderCart() {
   title("カート");
   const lines = cartLines();
   const accepting = campaignAccepting();
-  const recruitmentStatus = campaignStatus();
   body().innerHTML = `
     <p class="go-bank-muted">数量の変更と削除ができます。内容を確認してから購入手続きへ進みます。</p>
-    <p class="go-bank-status" role="status">募集状態：<strong>${esc(recruitmentStatus)}</strong>。${esc(campaignStatusNotice(recruitmentStatus))}</p>
     <div class="go-cart-list">${cartLinesHtml(true)}</div>
     ${summaryHtml()}
     <button type="button" class="go-bank-submit" id="go-checkout" ${accepting && lines.length && lines.every((line) => memberAvailable(line.memberId)) ? "" : "disabled"}>まとめ買い内容を確認して購入へ</button>
@@ -1601,7 +1601,7 @@ async function submitOrder() {
 }
 
 function policyCard() {
-  return `<details class="go-cancel-policy"><summary>キャンセル・返金規定</summary><p>お申し込み・ご入金後の購入者都合によるキャンセル・返金はできません。商品を確保できなかった場合のみ全額返金いたします。</p></details>`;
+  return `<details class="go-cancel-policy"><summary>▶ キャンセル・返金規定</summary><p>お申し込み・ご入金後の購入者都合によるキャンセル・返金はできません。商品を確保できなかった場合のみ全額返金いたします。</p></details>`;
 }
 const PAID_STATUSES = ["reported", "confirmed", "paid", "preparing", "shipped"];
 const CLICKPOST_READY_STATUSES = ["confirmed", "paid"];
@@ -2654,10 +2654,15 @@ function subscribe() {
   }, 60 * 1000);
 }
 async function loadGoRoundStatus(id = activeCampaignId) {
+  let timeoutId;
   try {
-    const response = await httpsCallable(getFunctions(getApp(), "asia-northeast1"), "getGoRoundStatus")({
-      campaignId: id
-    });
+    const request = httpsCallable(getFunctions(getApp(), "asia-northeast1"), "getGoRoundStatus")({ campaignId: id });
+    const response = await Promise.race([
+      request,
+      new Promise((_, reject) => {
+        timeoutId = window.setTimeout(() => reject(new Error("販売状況の取得がタイムアウトしました")), ROUND_INVENTORY_TIMEOUT_MS);
+      })
+    ]);
     if (id !== activeCampaignId) return;
     roundInventory = response.data;
     roundInventoryError = hasRoundInventory() ? "" : "販売状況を取得できませんでした";
@@ -2669,6 +2674,8 @@ async function loadGoRoundStatus(id = activeCampaignId) {
     if (id !== activeCampaignId) return;
     roundInventoryError = String(error?.message || "販売状況を取得できませんでした");
     console.warn("go round status initialization:", error?.code || error);
+  } finally {
+    if (timeoutId) window.clearTimeout(timeoutId);
   }
   refreshOpenCartView();
 }
