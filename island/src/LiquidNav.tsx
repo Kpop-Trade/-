@@ -306,6 +306,9 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
           aria-label="メインメニュー"
           value={tab}
           onValueChange={(next) => {
+            if (next !== tab) {
+              (window as Window & { triggerHaptic?: () => void }).triggerHaptic?.()
+            }
             setTab(next)
             setCompact(false)
             pendingNavRef.current = next
