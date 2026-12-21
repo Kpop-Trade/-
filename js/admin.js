@@ -22,8 +22,8 @@ const LEGACY_GROUPS = {
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 let authorizedSession = false;
-const __adminLocationReplace = window.location.replace.bind(window.location);
-window.location.replace = (url) => {
+const __adminNativeLocationReplace = window.location.replace.bind(window.location);
+function __adminLocationReplace(url) {
   const next = String(url || "");
   const path = next.split(/[?#]/)[0];
   const goesHome = path === "./" || path === "/" || path === "" || path.endsWith("/index.html") || path === ".";
@@ -31,8 +31,9 @@ window.location.replace = (url) => {
     console.warn("Blocked home redirect while admin console is active:", next);
     return;
   }
-  return __adminLocationReplace(url);
-};
+  return __adminNativeLocationReplace(url);
+}
+window.__adminLocationReplace = __adminLocationReplace;
 const $ = (selector) => document.querySelector(selector);
 const frame = $("#admin-frame");
 const frameShell = $(".frame-shell");
@@ -131,7 +132,7 @@ async function loadGoAdminEmbed() {
       const dialog = source.querySelector("dialog#tracking-dialog");
       if (!appElement || !dialog) throw new Error("管理画面のコンテンツが見つかりません");
       goShell.replaceChildren(appElement, dialog);
-      await import("./go-admin-page.js?v=20261221-admin-auth-timeout");
+      await import("./go-admin-page.js?v=20261221-readonly1");
     })().catch((error) => {
       goAdminLoadPromise = null;
       throw error;
