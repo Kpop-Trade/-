@@ -7,7 +7,7 @@
   }
 
   function readPreferredTab() {
-    const allowed = ["cards", "binder", "collection"];
+    const allowed = ["cards", "binder", "collection", "owned"];
     if (allowed.includes(window.__binderHubPreferredTab)) {
       const tab = window.__binderHubPreferredTab;
       window.__binderHubPreferredTab = null;
@@ -41,7 +41,7 @@
   }
 
   function setTabButtons(tab) {
-    ["cards", "binder", "collection"].forEach((key) => {
+    ["cards", "binder", "collection", "owned"].forEach((key) => {
       const button = byId("binder-hub-tab-" + key);
       if (!button) return;
       const on = tab === key;
@@ -67,11 +67,13 @@
   function activateCardsPanel() {
     const cardsPanel = byId("binder-hub-cards-panel");
     const binderPanel = byId("binder-hub-binder-panel");
+    const ownedPanel = byId("binder-hub-owned-panel");
     const mycards = byId("mycards-section");
     const binder = byId("digital-binder-page");
     hideCollection();
     if (cardsPanel) cardsPanel.classList.remove("hidden");
     if (binderPanel) binderPanel.classList.add("hidden");
+    if (ownedPanel) ownedPanel.classList.add("hidden");
     if (binder) {
       binder.classList.add("hidden");
       binder.setAttribute("aria-hidden", "true");
@@ -95,11 +97,13 @@
   function activateBinderPanel() {
     const cardsPanel = byId("binder-hub-cards-panel");
     const binderPanel = byId("binder-hub-binder-panel");
+    const ownedPanel = byId("binder-hub-owned-panel");
     const mycards = byId("mycards-section");
     const binder = byId("digital-binder-page");
     hideCollection();
     if (cardsPanel) cardsPanel.classList.add("hidden");
     if (binderPanel) binderPanel.classList.remove("hidden");
+    if (ownedPanel) ownedPanel.classList.add("hidden");
     showGuestCardsPrompt(false);
     if (mycards) {
       mycards.classList.add("hidden");
@@ -121,11 +125,13 @@
     const cardsPanel = byId("binder-hub-cards-panel");
     const binderPanel = byId("binder-hub-binder-panel");
     const collectionPanel = byId("binder-hub-collection-panel");
+    const ownedPanel = byId("binder-hub-owned-panel");
     const mycards = byId("mycards-section");
     const binder = byId("digital-binder-page");
     const collections = byId("collections-section");
     if (cardsPanel) cardsPanel.classList.add("hidden");
     if (binderPanel) binderPanel.classList.add("hidden");
+    if (ownedPanel) ownedPanel.classList.add("hidden");
     if (collectionPanel) collectionPanel.classList.remove("hidden");
     if (mycards) {
       mycards.classList.add("hidden");
@@ -148,15 +154,44 @@
     }
   }
 
+  function activateOwnedPanel() {
+    const cardsPanel = byId("binder-hub-cards-panel");
+    const binderPanel = byId("binder-hub-binder-panel");
+    const collectionPanel = byId("binder-hub-collection-panel");
+    const ownedPanel = byId("binder-hub-owned-panel");
+    const mycards = byId("mycards-section");
+    const binder = byId("digital-binder-page");
+    const collections = byId("collections-section");
+    hideCollection();
+    if (cardsPanel) cardsPanel.classList.add("hidden");
+    if (binderPanel) binderPanel.classList.add("hidden");
+    if (collectionPanel) collectionPanel.classList.add("hidden");
+    if (ownedPanel) ownedPanel.classList.remove("hidden");
+    if (mycards) {
+      mycards.classList.add("hidden");
+      mycards.setAttribute("aria-hidden", "true");
+    }
+    if (binder) {
+      binder.classList.add("hidden");
+      binder.setAttribute("aria-hidden", "true");
+    }
+    if (collections) collections.classList.add("hidden");
+    showGuestCardsPrompt(false);
+    if (typeof window.openOwnedBinderV2 === "function") {
+      window.openOwnedBinderV2();
+    }
+  }
+
   window.setBinderHubTab = function (tab) {
-    hubTab = tab === "binder" || tab === "collection" ? tab : "cards";
+    hubTab = ["binder", "collection", "owned"].includes(tab) ? tab : "cards";
     mountPanels();
     setTabButtons(hubTab);
     persistTab(hubTab);
     if (hubTab === "binder") activateBinderPanel();
     else if (hubTab === "collection") activateCollectionPanel();
+    else if (hubTab === "owned") activateOwnedPanel();
     else activateCardsPanel();
-    const binderTab = hubTab === "binder";
+    const binderTab = hubTab === "binder" || hubTab === "owned";
     document.documentElement.classList.toggle("binder-hub-binder-tab", binderTab);
     document.body.classList.toggle("binder-hub-binder-tab", binderTab);
     if (binderTab) {
@@ -186,10 +221,12 @@
 
   window.closeBinderHubContent = function () {
     const mycards = byId("mycards-section");
+    const ownedPanel = byId("binder-hub-owned-panel");
     if (mycards) {
       mycards.classList.add("hidden");
       mycards.setAttribute("aria-hidden", "true");
     }
+    if (ownedPanel) ownedPanel.classList.add("hidden");
     hideCollection();
     showGuestCardsPrompt(false);
     if (typeof window.closeDigitalBinderPage === "function") {

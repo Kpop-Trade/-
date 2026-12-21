@@ -264,7 +264,8 @@
   padding: 4px 0 8px;
 }
 
-#binder-hub-binder-panel {
+#binder-hub-binder-panel,
+#binder-hub-owned-panel {
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -295,7 +296,8 @@ body.binder-screen-active #digital-binder-page.is-hub-panel {
   height: 100% !important;
 }
 
-body.binder-screen-active #binder-hub-section:has(#binder-hub-binder-panel:not(.hidden)) {
+body.binder-screen-active #binder-hub-section:has(#binder-hub-binder-panel:not(.hidden)),
+body.binder-screen-active #binder-hub-section:has(#binder-hub-owned-panel:not(.hidden)) {
   height: calc(100dvh - var(--app-safe-top, env(safe-area-inset-top, 0px)) - 52px);
   max-height: calc(100dvh - var(--app-safe-top, env(safe-area-inset-top, 0px)));
   overflow: hidden;
