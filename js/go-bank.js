@@ -27,7 +27,9 @@ const STATUS_LABEL = {
 const MEMBERS = ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"];
 const RECEIPT_EMAIL_MISSING = "メールアドレス未登録";
 const CHECKOUT_SHIPPING_TIMEOUT_MS = 10000;
-const ROUND_INVENTORY_TIMEOUT_MS = 8000;
+const ROUND_INVENTORY_TIMEOUT_MS = 5000;
+const CAMPAIGN_LOAD_TIMEOUT_MS = 5000;
+const SHOP_CAMPAIGN_CACHE_KEY = "mybias_go_campaign_cache_v1";
 const DEFAULT_PAYMENT_SETTINGS = {
   bankTransferEnabled: true,
   bankNote: "お振込手数料はお客様負担となります。振込人名義は注文者名と一致させてください。",
@@ -46,8 +48,6 @@ const PROGRESS_STEPS = [
 
 let campaign = null;
 let activeCampaignId = CAMPAIGN_ID;
-let pendingLinkedCampaignId = "";
-let linkedCampaignAuthListenerInstalled = false;
 let campaignSubscription = null;
 let roundSubscription = null;
 let campaignSelectionRequest = 0;
@@ -73,6 +73,7 @@ let paymentSettingsError = "";
 let paymentSettingsUnsubscribe = null;
 let roundInventory = null;
 let roundInventoryError = "";
+let roundInventoryLoading = false;
 let cartMemory = null;
 let cartMemoryKey = "";
 let cartMemoryInvalid = false;
@@ -383,6 +384,7 @@ function hasRoundInventory() {
     && offeredMembers().every((member) => Number.isSafeInteger(counts[member.id]) && counts[member.id] >= 0);
 }
 function memberAvailable(memberId) {
+  if (roundInventoryLoading) return false;
   if (!hasRoundInventory() || roundInventoryError) return campaignAccepting();
   const state = roundState();
   return (Number(state.counts[String(memberId)]) || 0) === state.round - 1;
@@ -1314,11 +1316,16 @@ function renderShop() {
     ${galleryHtml(campaignPhotos())}
     <p class="go-bank-payment-method">${esc(shopPaymentMethodLine())}</p>
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
+    ${roundInventoryLoading
+      ? `<p class="go-shop-stock-check" role="status">在庫状況を確認しています。募集内容は先にご覧いただけます。</p>`
+      : roundInventoryError
+        ? `<p class="go-shop-stock-error" role="status">在庫状況を確認できませんでした。<button type="button" class="go-bank-textbtn" data-go-round-retry>再試行</button></p>`
+        : ""}
     <div class="go-shop-list">
       ${members.map((m) => {
         const inCart = cartLines().find((line) => line.memberId === String(m.id))?.qty || 0;
         const kind = productKind(m);
-        const available = accepting && memberAvailable(m.id);
+        const available = accepting && !roundInventoryLoading && memberAvailable(m.id);
         const waiting = hasRoundInventory() && !roundInventoryError && !available;
         return `<article class="go-shop-card">
           <div class="go-shop-card-main">
@@ -1366,6 +1373,9 @@ function renderShop() {
   });
   body().querySelectorAll("[data-buy-now]").forEach((button) => {
     button.onclick = () => buyNowFromButton(button);
+  });
+  body().querySelector("[data-go-round-retry]")?.addEventListener("click", () => {
+    loadGoRoundStatus(activeCampaignId);
   });
   document.getElementById("go-open-cart").onclick = () => renderCart();
   document.getElementById("go-orders-btn").onclick = openOrderStatus;
@@ -3026,6 +3036,61 @@ function renderShopLoading(preview) {
       <span class="go-shop-loading-line is-short"></span>
     </section>`;
 }
+function cachedCampaignDate(value) {
+  const date = value?.toDate?.() || (value instanceof Date ? value : value ? new Date(value) : null);
+  return date && Number.isFinite(date.getTime()) ? date : null;
+}
+function readCachedCampaign(id) {
+  try {
+    const cache = JSON.parse(window.sessionStorage.getItem(SHOP_CAMPAIGN_CACHE_KEY) || "null");
+    const savedAt = Number(cache?.savedAt);
+    if (!Number.isFinite(savedAt) || Date.now() - savedAt > 24 * 60 * 60 * 1000) return null;
+    const record = cache.campaigns?.find((item) => item.id === id);
+    if (!record?.data || record.data.type !== "official"
+      || record.data.deleted === true || record.data.deletedAt) return null;
+    return {
+      ...record.data,
+      startAt: cachedCampaignDate(record.data.startAt),
+      endAt: cachedCampaignDate(record.data.endAt)
+    };
+  } catch (error) {
+    console.warn("GO campaign cache could not be read:", error?.name || error);
+    return null;
+  }
+}
+function campaignPreviewData(id, preview) {
+  const candidate = preview?.campaignData || readCachedCampaign(id)
+    || (activeCampaignId === id ? campaign : null);
+  return candidate && (id === CAMPAIGN_ID || candidate.type === "official")
+    && candidate.deleted !== true && !candidate.deletedAt
+    ? candidate
+    : null;
+}
+function renderCampaignLoadFailure(campaignId, preview, error) {
+  const message = error?.message?.includes("タイムアウト")
+    ? "募集情報の読み込みに時間がかかっています。通信状態をご確認ください。"
+    : error?.code === "permission-denied"
+      ? "募集情報を読み込む権限がありません。"
+      : "募集情報を取得できませんでした。通信状態をご確認ください。";
+  const notice = `<section class="go-shop-load-error" role="alert">
+    <p>${esc(message)}</p>
+    <button type="button" class="go-bank-submit" data-go-campaign-retry>再試行</button>
+  </section>`;
+  if (campaign) body().insertAdjacentHTML("afterbegin", notice);
+  else body().innerHTML = notice;
+  body().querySelector("[data-go-campaign-retry]")?.addEventListener("click", () => {
+    openSheet(campaignId, preview).catch((retryError) => {
+      console.error("GO campaign retry failed", { campaignId, error: retryError });
+    });
+  });
+}
+function stopCampaignWatch() {
+  campaignSubscriptionGeneration += 1;
+  campaignSubscription?.();
+  roundSubscription?.();
+  campaignSubscription = null;
+  roundSubscription = null;
+}
 function updateGoCampaignUrl(campaignId) {
   const url = new URL(window.location.href);
   if (campaignId) url.searchParams.set("go", campaignId);
@@ -3067,7 +3132,8 @@ window.copyGoCampaignLink = async () => {
 async function openSheet(requestedCampaignId = CAMPAIGN_ID, preview = null) {
   const campaignId = String(requestedCampaignId || CAMPAIGN_ID);
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(campaignId)) {
-    window.showToast?.("募集情報を読み込めませんでした", "error");
+    window.showToast?.("募集が見つかりません（終了または削除された可能性があります）", "info");
+    updateGoCampaignUrl("");
     return;
   }
   updateGoCampaignUrl(campaignId);
@@ -3075,66 +3141,81 @@ async function openSheet(requestedCampaignId = CAMPAIGN_ID, preview = null) {
   if (shareButton) shareButton.hidden = true;
   const requestId = ++campaignSelectionRequest;
   const changedCampaign = activeCampaignId !== campaignId;
-  const shouldWatchCampaign = changedCampaign || !campaign;
+  const shouldWatchCampaign = changedCampaign || !campaignSubscription || !roundSubscription;
+  const cachedCampaign = campaignPreviewData(campaignId, preview);
   activeCampaignId = campaignId;
-  campaign = null;
-  roundInventory = null;
-  roundInventoryError = "";
-  renderShopLoading(preview);
+  campaign = cachedCampaign;
+  if (changedCampaign) {
+    roundInventory = null;
+    roundInventoryError = "";
+  }
+  roundInventoryLoading = !hasRoundInventory() && !roundInventoryError;
+  if (shareButton && cachedCampaign) {
+    shareButton.hidden = !(cachedCampaign.type === "official" || campaignId === CAMPAIGN_ID);
+  }
+  if (changedCampaign) syncCartForCurrentCampaign();
+  if (shouldWatchCampaign && cachedCampaign) watchCampaign(campaignId);
+  if (cachedCampaign) {
+    applyBanner();
+    renderShop();
+  } else {
+    renderShopLoading(preview);
+  }
   modal(true);
   let campaignSnap;
+  let timeoutId;
   try {
-    campaignSnap = await getDoc(doc(db(), "goCampaigns", campaignId));
+    campaignSnap = await Promise.race([
+      getDoc(doc(db(), "goCampaigns", campaignId)),
+      new Promise((_, reject) => {
+        timeoutId = window.setTimeout(
+          () => reject(new Error("募集情報の読み込みがタイムアウトしました")),
+          CAMPAIGN_LOAD_TIMEOUT_MS
+        );
+      })
+    ]);
   } catch (error) {
     if (requestId !== campaignSelectionRequest) return;
     console.error("go campaign read failed", { campaignId, error });
-    window.showToast?.("募集情報を読み込めませんでした", "error");
-    body().innerHTML = `<p class="go-bank-status" role="alert">募集情報を読み込めませんでした。通信状態をご確認のうえ、もう一度お試しください。</p>`;
+    if (!campaign) roundInventoryLoading = false;
+    renderCampaignLoadFailure(campaignId, preview, error);
     return;
+  } finally {
+    if (timeoutId) window.clearTimeout(timeoutId);
   }
   if (requestId !== campaignSelectionRequest) return;
   if (!campaignSnap.exists()) {
     window.showToast?.("募集が見つかりません（終了または削除された可能性があります）", "info");
     updateGoCampaignUrl("");
+    stopCampaignWatch();
+    campaign = null;
     modal(false);
+    roundInventoryLoading = false;
     return;
   }
   const selectedCampaign = campaignSnap.data() || {};
   if (campaignId !== CAMPAIGN_ID && selectedCampaign.type !== "official") {
     window.showToast?.("募集が見つかりません（終了または削除された可能性があります）", "info");
     updateGoCampaignUrl("");
+    stopCampaignWatch();
+    campaign = null;
     modal(false);
+    roundInventoryLoading = false;
     return;
   }
   if (selectedCampaign.deleted === true || selectedCampaign.deletedAt) {
     window.showToast?.("募集が見つかりません（終了または削除された可能性があります）", "info");
     updateGoCampaignUrl("");
+    stopCampaignWatch();
+    campaign = null;
     modal(false);
+    roundInventoryLoading = false;
     return;
   }
   campaign = selectedCampaign;
   if (shareButton) shareButton.hidden = !(selectedCampaign.type === "official" || campaignId === CAMPAIGN_ID);
-  roundInventory = null;
-  roundInventoryError = "";
-  if (changedCampaign) syncCartForCurrentCampaign();
   if (shouldWatchCampaign) watchCampaign(campaignId);
   applyBanner();
-  if (!uid()) {
-    pendingLinkedCampaignId = campaignId;
-    if (!linkedCampaignAuthListenerInstalled) {
-      linkedCampaignAuthListenerInstalled = true;
-      onAuthStateChanged(getAuth(getApp()), (user) => {
-        if (!user || !pendingLinkedCampaignId) return;
-        const linkedId = pendingLinkedCampaignId;
-        pendingLinkedCampaignId = "";
-        openSheet(linkedId);
-      }, (error) => console.error("GO campaign auth state failed", error));
-    }
-    modal(false);
-    window.openAuthChoiceModal?.() || window.login?.();
-    return;
-  }
-  pendingLinkedCampaignId = "";
   renderShop();
 }
 function closeSheet() {
@@ -3153,7 +3234,6 @@ function closeSheet() {
   checkoutOverride = null;
   setSheetMode("shop");
   modal(false);
-  pendingLinkedCampaignId = "";
   updateGoCampaignUrl("");
 }
 let lastOfferKey = "";
@@ -3165,7 +3245,8 @@ function offerKey() {
     endAt: campaign?.endAt?.toMillis?.() || 0,
     members: offeredMembers().map((member) => [member.id, member.name, Number(member.unitPrice) || 0, productKind(member)]),
     roundInventory: hasRoundInventory() ? [roundInventory.revision, roundInventory.counts] : null,
-    roundInventoryError
+    roundInventoryError,
+    roundInventoryLoading
   });
 }
 function refreshOpenCartView() {
@@ -3471,6 +3552,10 @@ function watchCampaign(id) {
   const generation = ++campaignSubscriptionGeneration;
   campaignSubscription?.();
   roundSubscription?.();
+  if (!hasRoundInventory()) {
+    roundInventoryLoading = true;
+    roundInventoryError = "";
+  }
   campaignSubscription = onSnapshot(doc(db(), "goCampaigns", id), (snap) => {
     if (generation !== campaignSubscriptionGeneration || id !== activeCampaignId) return;
     campaign = snap.exists() ? snap.data() : null;
@@ -3487,12 +3572,16 @@ function watchCampaign(id) {
     if (roundInventory && !hasRoundInventory()) {
       roundInventory = null;
       roundInventoryError = "販売状況を取得できませんでした";
+      roundInventoryLoading = false;
+    } else if (roundInventory) {
+      roundInventoryError = "";
+      roundInventoryLoading = false;
     }
-    if (roundInventory) roundInventoryError = "";
     refreshOpenCartView();
   }, (error) => {
     if (generation !== campaignSubscriptionGeneration || id !== activeCampaignId) return;
-    roundInventoryError = String(error?.message || "販売状況を取得できませんでした");
+    if (!hasRoundInventory()) roundInventoryError = String(error?.message || "販売状況を取得できませんでした");
+    roundInventoryLoading = false;
     console.warn("go round inventory:", error?.code || error);
     refreshOpenCartView();
   });
@@ -3539,7 +3628,14 @@ function subscribe() {
   observeCartAuth();
   openLinkedGoOrder();
   watchPaymentSettings();
-  watchCampaign(activeCampaignId);
+  const requestedCampaignId = new URLSearchParams(window.location.search).get("go")?.trim() || "";
+  if (requestedCampaignId) {
+    openSheet(requestedCampaignId).catch((error) => {
+      console.error("GO campaign deep link failed", { campaignId: requestedCampaignId, error });
+    });
+  } else {
+    watchCampaign(activeCampaignId);
+  }
   window.setInterval(() => {
     const text = document.getElementById("go-bank-banner-text");
     if (text && campaign && activeCampaignId === CAMPAIGN_ID) text.textContent = campaignBannerText();
@@ -3550,6 +3646,11 @@ function subscribe() {
 }
 async function loadGoRoundStatus(id = activeCampaignId) {
   let timeoutId;
+  if (id === activeCampaignId && !hasRoundInventory()) {
+    roundInventoryLoading = true;
+    roundInventoryError = "";
+    refreshOpenCartView();
+  }
   try {
     const request = httpsCallable(getFunctions(getApp(), "asia-northeast1"), "getGoRoundStatus")({ campaignId: id });
     const response = await Promise.race([
@@ -3563,11 +3664,15 @@ async function loadGoRoundStatus(id = activeCampaignId) {
     roundInventoryError = hasRoundInventory() ? "" : "販売状況を取得できませんでした";
     if (roundInventoryError) {
       roundInventory = null;
+      roundInventoryLoading = false;
       console.warn("go round status returned invalid inventory data", { campaignId: id });
+    } else {
+      roundInventoryLoading = false;
     }
   } catch (error) {
     if (id !== activeCampaignId) return;
-    roundInventoryError = String(error?.message || "販売状況を取得できませんでした");
+    if (!hasRoundInventory()) roundInventoryError = String(error?.message || "販売状況を取得できませんでした");
+    roundInventoryLoading = false;
     console.warn("go round status initialization:", error?.code || error);
   } finally {
     if (timeoutId) window.clearTimeout(timeoutId);
