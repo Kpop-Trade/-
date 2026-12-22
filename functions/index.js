@@ -6573,6 +6573,11 @@ function goOrderQuantityByMember(order) {
   return quantities;
 }
 
+function goShippingFeeForItemCount(itemCount) {
+  const quantity = Math.max(0, Math.floor(Number(itemCount) || 0));
+  return quantity > 0 ? Math.ceil(quantity / 5) * 250 : 0;
+}
+
 function goCountsFromOrders(orderDocs, memberIds) {
   const allowed = new Set(memberIds);
   const counts = Object.fromEntries(memberIds.map((id) => [id, 0]));
@@ -6733,7 +6738,8 @@ exports.createOfficialGoOrder = onCall(async (request) => {
         throw new HttpsError("failed-precondition", "このメンバーは次の枠待ちです。全員に1枚ずつ行き渡ると購入できます。");
       }
     }
-    const shippingFee = items.length ? Math.max(0, Math.floor(Number(campaign.shippingFee) || 0)) : 0;
+    const itemCount = items.reduce((sum, item) => sum + item.qty, 0);
+    const shippingFee = goShippingFeeForItemCount(itemCount);
     const goodsTotal = items.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
     if (shippingFee > 100000 || goodsTotal + shippingFee > 2000000) {
       throw new HttpsError("failed-precondition", "募集金額の上限を超えています");
@@ -6802,6 +6808,8 @@ exports.requestOfficialGoOrderBundle = onCall(async (request) => {
       throw new HttpsError("permission-denied", "このアカウントでは同梱申請できません");
     }
     const orders = snapshots.slice(1);
+    let itemCount = 0;
+    let currentShipping = 0;
     const blockedStatuses = new Set(["cancelled", "expired", "refunded", "refund_pending", "shipped", "completed"]);
     const blockedByExport = (order) => !!(
       order.csvExportedAt || order.csvExportBatchId || order.shippingLabelCreatedAt
@@ -6812,6 +6820,11 @@ exports.requestOfficialGoOrderBundle = onCall(async (request) => {
         throw new HttpsError("permission-denied", "選択した注文を確認できません");
       }
       const order = snapshot.data();
+      itemCount += (Array.isArray(order.items) ? order.items : []).reduce(
+        (sum, item) => sum + Math.max(0, Math.floor(Number(item?.qty ?? item?.quantity) || 0)),
+        0
+      );
+      currentShipping += Math.max(0, Math.floor(Number(order.shippingFee) || 0));
       if (blockedStatuses.has(order.status) || order.trackingNumber || blockedByExport(order)) {
         throw new HttpsError("failed-precondition", "未発送かつクリックポスト未書き出しの注文だけ同梱申請できます");
       }
@@ -6819,6 +6832,11 @@ exports.requestOfficialGoOrderBundle = onCall(async (request) => {
         throw new HttpsError("failed-precondition", "申請中または承認済みの注文が含まれています");
       }
     }
+    const shippingFee = goShippingFeeForItemCount(itemCount);
+    bundleRequest.itemCount = itemCount;
+    bundleRequest.shippingFee = shippingFee;
+    bundleRequest.previousShippingFee = currentShipping;
+    bundleRequest.shippingDifference = shippingFee - currentShipping;
     orderRefs.forEach((ref) => transaction.update(ref, { bundleRequest }));
   });
   return { groupKey: bundleRequest.groupKey, orderIds };

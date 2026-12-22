@@ -1033,6 +1033,12 @@ body.is-dark-nav #go-bank-modal .go-bank-body select {
 #go-bank-modal.is-order-page .go-order-bundle-bar-row > button:disabled { opacity: .42; }
 #go-bank-modal.is-order-page .go-order-bundle-bar .go-bank-error { margin: 5px 0 0; }
 #go-bank-modal.is-order-page .go-order-bundle-bar .go-bank-error:empty { display: none; }
+#go-bank-modal.is-order-page .go-order-bundle-shipping {
+  margin: 6px 0 0;
+  color: #667085;
+  font-size: 11px;
+  line-height: 1.45;
+}
 #go-bank-modal.is-order-page .go-order-code,
 #go-bank-modal.is-order-page .go-order-detail-code,
 #go-bank-modal.is-order-page .go-order-list-bottom > strong,

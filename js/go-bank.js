@@ -46,6 +46,13 @@ let campaignSelectionRequest = 0;
 let campaignSubscriptionGeneration = 0;
 let submitting = false;
 const CART_KEY = "mybias_go_cart_official";
+const GO_SHIPPING_RATE = 250;
+const GO_SHIPPING_ITEM_UNIT = 5;
+
+function goShippingFeeForItemCount(itemCount) {
+  const quantity = Math.max(0, Math.floor(Number(itemCount) || 0));
+  return quantity > 0 ? Math.ceil(quantity / GO_SHIPPING_ITEM_UNIT) * GO_SHIPPING_RATE : 0;
+}
 const CHECKOUT_CONTACT_KEY = "mybias_go_contact_v1";
 const QTY_MAX = 1;
 let sheetMode = "shop";
@@ -156,7 +163,13 @@ function esc(value) {
 }
 function yen(n) { return "¥" + Number(n || 0).toLocaleString("ja-JP"); }
 function shippingIncludedHtml() {
-  return `<span class="go-price-meta"><em>税込・送料込</em><small>※日本国内のみ</small></span>`;
+  return `<span class="go-price-meta"><em>税込・送料込（5個ごとに250円）</em><small>※日本国内のみ</small></span>`;
+}
+function goShippingDifferenceLabel(difference) {
+  const amount = Math.abs(Math.floor(Number(difference) || 0));
+  if (difference < 0) return `個別送料合計より${yen(amount)}安い見込み`;
+  if (difference > 0) return `個別送料合計より${yen(amount)}高い見込み`;
+  return "個別送料合計と同額";
 }
 function katakana(value) { return /^[ァ-ヶー\s　]+$/.test(String(value || "").trim()); }
 function zipOk(value) { return /^\d{3}-?\d{4}$/.test(String(value || "").trim()); }
@@ -494,7 +507,7 @@ function cartDetail() {
     recruitmentStatus: campaignStatus(),
     campaignId: activeCampaignId,
     title: campaign?.title || "公式 共同購入",
-    shippingFee: Number(campaign?.shippingFee) || 0,
+    shippingFee: goShippingFeeForItemCount(count),
     photo: campaignPhotos()[0] || "",
     roundReady: hasRoundInventory() && !roundInventoryError,
     roundInventoryError: !!roundInventoryError,
@@ -717,7 +730,8 @@ function selectedItems() {
 function totals() {
   const items = selectedItems();
   const goods = items.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
-  const shippingFee = items.length ? Number(campaign?.shippingFee) || 0 : 0;
+  const itemCount = items.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.qty) || 0)), 0);
+  const shippingFee = goShippingFeeForItemCount(itemCount);
   return { items, goods, shippingFee, total: goods + shippingFee };
 }
 function summaryHtml() {
@@ -727,7 +741,7 @@ function summaryHtml() {
     <div><span>小計</span><strong>${yen(t.goods)}</strong></div>
     <div><span>送料</span><strong>${yen(t.shippingFee)}</strong></div>
     <div class="go-cart-summary-total"><span>合計</span><strong>${yen(t.total)}</strong></div>
-    <p class="go-domestic-note">税込・送料込 · ※日本国内のみ</p>
+    <p class="go-domestic-note">送料は5個ごとに250円 · 税込・送料込 · ※日本国内のみ</p>
   </div>`;
 }
 function paintTotal() {
@@ -2058,9 +2072,12 @@ function buyerOrderListCardHtml(order) {
     approved: "同梱申請承認済み",
     rejected: "前回の同梱申請は却下されました"
   }[order.bundleRequest?.status] || "";
+  const bundleShippingNotice = requestStatus && Number.isFinite(Number(order.bundleRequest?.shippingFee))
+    ? `<small>同梱後送料見込み：${yen(order.bundleRequest.shippingFee)}（${goShippingDifferenceLabel(order.bundleRequest.shippingDifference)}）<br>既存の請求額・入金記録は変更されません。</small>`
+    : "";
   return `<article class="go-order-bundle-choice${buyerBundleSelectionMode && canRequestBundle ? " is-selecting" : ""}${selectedBundleOrderIds.has(order.id) ? " is-selected" : ""}">
     ${buyerBundleSelectionMode && canRequestBundle ? `<label class="go-order-bundle-select"><input type="checkbox" data-bundle-select="${esc(order.id)}" aria-label="同梱申請に含める" ${selectedBundleOrderIds.has(order.id) ? "checked" : ""}><span class="go-order-bundle-checkbox" aria-hidden="true"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" fill="none"><path d="m5 12 4 4L19 6"/></svg></span></label>` : ""}
-    ${requestStatus ? `<p class="go-order-bundle-status" role="status">${requestStatus}</p>` : ""}
+    ${requestStatus ? `<p class="go-order-bundle-status" role="status">${requestStatus}${bundleShippingNotice}</p>` : ""}
     <button type="button" class="go-order-list-card${orderStatusClass(order.status) === "is-muted" ? " is-muted" : ""}" data-go-order-open="${esc(order.id)}" data-order="${esc(order.id)}">
       ${photo ? `<img class="go-order-list-thumb" src="${esc(photo)}" alt="" loading="lazy" decoding="async">` : `<span class="go-order-list-thumb is-empty" aria-hidden="true"></span>`}
       <span class="go-order-list-copy">
@@ -2090,6 +2107,12 @@ function buyerCanRequestBundle(order) {
     && !order?.shippingLabelMemo
     && order?.clickpostExported !== true
     && !["pending", "approved"].includes(order?.bundleRequest?.status);
+}
+function goOrderItemCount(order) {
+  return (Array.isArray(order?.items) ? order.items : []).reduce(
+    (sum, item) => sum + Math.max(0, Math.floor(Number(item?.qty ?? item?.quantity) || 0)),
+    0
+  );
 }
 async function submitBuyerBundleRequest() {
   const button = document.getElementById("go-order-bundle-bar")?.querySelector("[data-bundle-request]");
@@ -2237,11 +2260,20 @@ function renderBuyerOrderList(orders, orderMode) {
   const bundleBar = document.getElementById("go-order-bundle-bar");
   if (bundleBar) {
     const selectedCount = selectedBundleOrderIds.size;
+    const selectedOrders = visibleOrders.filter((order) => selectedBundleOrderIds.has(order.id));
+    const itemCount = selectedOrders.reduce((sum, order) => sum + goOrderItemCount(order), 0);
+    const currentShipping = selectedOrders.reduce(
+      (sum, order) => sum + Math.max(0, Math.floor(Number(order.shippingFee) || 0)),
+      0
+    );
+    const bundleShipping = goShippingFeeForItemCount(itemCount);
+    const shippingDifference = bundleShipping - currentShipping;
     bundleBar.hidden = !canSelectBundle || !buyerBundleSelectionMode || selectedCount < 1;
     bundleBar.innerHTML = `<div class="go-order-bundle-bar-row">
       <span>${selectedCount}件選択中</span>
       <button type="button" data-bundle-request ${selectedCount < 2 ? "disabled" : ""}>同梱申請する</button>
     </div>
+    <p class="go-order-bundle-shipping">合計${itemCount}個・同梱後送料見込み ${yen(bundleShipping)}（${goShippingDifferenceLabel(shippingDifference)}）<br>送料は5個ごとに250円。既存の請求額・入金記録は変更されません。</p>
     <p class="go-bank-error" data-bundle-request-error role="alert"></p>`;
   }
   const filters = orderMode === "history" ? `<div class="go-order-history-filters" role="tablist" aria-label="購入履歴の絞り込み">
@@ -2254,7 +2286,7 @@ function renderBuyerOrderList(orders, orderMode) {
     : `<div class="go-order-empty"><p>${orderHistoryFilter === "all" ? "購入履歴はありません。" : "該当する注文はありません。"}</p></div>`;
   body().removeAttribute("aria-busy");
   body().innerHTML = `${filters}${visibleOrders.length ? visibleOrders.map(buyerOrderListCardHtml).join("") : empty}
-    ${visibleOrders.length ? `<p class="go-order-domestic-note">税込・送料込・※日本国内のみ</p>` : ""}
+    ${visibleOrders.length ? `<p class="go-order-domestic-note">送料は5個ごとに250円 · 税込・送料込 · ※日本国内のみ</p>` : ""}
     ${orderMode === "active" && emailOrder ? buyerReceiptEmailHtml(emailOrder) : ""}`;
   animateBuyerOrderContent();
   body().querySelectorAll("[data-go-order-open]").forEach((button) => {
@@ -2617,7 +2649,6 @@ function offerKey() {
     recruitmentStatus: campaignStatus(),
     startAt: campaign?.startAt?.toMillis?.() || 0,
     endAt: campaign?.endAt?.toMillis?.() || 0,
-    shippingFee: Number(campaign?.shippingFee) || 0,
     members: offeredMembers().map((member) => [member.id, member.name, Number(member.unitPrice) || 0, productKind(member)]),
     roundInventory: hasRoundInventory() ? [roundInventory.revision, roundInventory.counts] : null,
     roundInventoryError
@@ -3012,7 +3043,6 @@ function adminFields() {
     notice: document.getElementById("go-admin-notice")?.value.trim() || "【公式】共同購入 受付中（銀行振込限定）",
     startAt: startAt ? Timestamp.fromDate(startAt) : null,
     endAt: endAt ? Timestamp.fromDate(endAt) : null,
-    shippingFee: Number(document.getElementById("go-admin-ship")?.value) || 0,
     paymentDeadlineHours: Number(document.getElementById("go-admin-hours")?.value) || 48,
     termsNote: document.getElementById("go-admin-terms")?.value.trim() || "",
     members,
@@ -3072,7 +3102,7 @@ async function openAdmin() {
     <label class="go-bank-label">受付開始日時（日本時間・未指定なら即時）</label><input id="go-admin-start-at" type="datetime-local" value="${esc(toJstDateTimeLocal(current.startAt))}">
     <label class="go-bank-label">受付終了日時（日本時間・未指定なら無期限）</label><input id="go-admin-end-at" type="datetime-local" value="${esc(toJstDateTimeLocal(current.endAt))}">
     <p id="go-admin-recruitment-state" class="go-bank-muted" role="status">募集状態：${esc(campaignStatus())}</p>
-    <label class="go-bank-label">送料（円）</label><input id="go-admin-ship" type="number" min="0" value="${esc(current.shippingFee ?? 0)}">
+    <p class="go-bank-muted">送料：1〜5個250円、以降5個ごとに250円</p>
     <label class="go-bank-label">支払期限（時間）</label><input id="go-admin-hours" type="number" min="1" max="168" value="${esc(current.paymentDeadlineHours || 48)}">
     <label class="go-bank-label">注意事項</label><textarea id="go-admin-terms" maxlength="400" rows="3">${esc(current.termsNote || "")}</textarea>
     ${adminPhotoSectionHtml()}
