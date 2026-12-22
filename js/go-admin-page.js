@@ -245,16 +245,45 @@ function campaignPicker() {
   return `<div class="campaign-picker" role="group" aria-label="募集切替">
     <button class="campaign-chip ${!state.campaignId ? "is-active" : ""}" type="button" data-campaign="">すべて</button>
     ${ids.map((id) => {
-      return `<button class="campaign-chip ${state.campaignId === id ? "is-active" : ""}" type="button" data-campaign="${esc(id)}">
+      const campaign = state.campaignRecords.get(id);
+      const canShare = id === "official" || campaign?.type === "official";
+      return `<span class="campaign-picker-item"><button class="campaign-chip ${state.campaignId === id ? "is-active" : ""}" type="button" data-campaign="${esc(id)}">
         ${campaignThumbnail(id, "campaign-chip-thumb")}
         <span>${esc(campaignTitle(id))}</span>
-      </button>`;
+      </button>${canShare ? `<button class="button button-outline button-sm campaign-link-copy" type="button" data-copy-campaign-link="${esc(id)}">リンクをコピー</button>` : ""}</span>`;
     }).join("")}
   </div>`;
 }
 
 function campaignTitle(campaignId) {
   return String(state.campaignRecords.get(campaignId)?.title || campaignId || "共同購入");
+}
+async function copyCampaignLink(campaignId) {
+  const link = `https://mybias.jp/?go=${encodeURIComponent(campaignId)}`;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(link);
+    } else {
+      const field = document.createElement("textarea");
+      field.value = link;
+      field.setAttribute("readonly", "");
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      let copied;
+      try {
+        field.select();
+        copied = document.execCommand("copy");
+      } finally {
+        field.remove();
+      }
+      if (!copied) throw new Error("コピーに失敗しました");
+    }
+    showToast("募集リンクをコピーしました");
+  } catch (error) {
+    console.error("GO campaign link copy failed", error);
+    showToast("募集リンクをコピーできませんでした");
+  }
 }
 function campaignSupportsOrderActions(campaignId) {
   const id = String(campaignId || "");
@@ -1095,6 +1124,7 @@ function openCampaignMenu() {
   if (!state.campaignId || !campaign || campaign.deleted === true || campaign.deletedAt) return;
   const orderCount = state.orders.filter((order) => order.campaignId === state.campaignId).length;
   openSheet(`<div class="sheet-heading"><strong id="sheet-title">${esc(campaignTitle(state.campaignId))}</strong></div>
+    ${campaignSupportsOrderActions(state.campaignId) ? `<button class="campaign-action-row" type="button" data-copy-campaign-link="${esc(state.campaignId)}">募集リンクをコピー</button>` : ""}
     <button class="campaign-action-row" type="button" data-campaign-action="schedule">募集期間設定</button>
     <button class="campaign-action-row" type="button" data-campaign-action="close">途中で締め切る</button>
     <button class="campaign-action-row" type="button" data-campaign-action="bulk-status">一括ステータス更新</button>
@@ -1171,6 +1201,7 @@ function openCampaignSchedule() {
   }
   openSheet(`<div class="sheet-heading"><strong id="sheet-title">募集期間設定</strong></div>
     <p class="sheet-copy">${esc(campaignTitle(campaignId))}</p>
+    ${campaignSupportsOrderActions(campaignId) ? `<button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-copy-campaign-link="${esc(campaignId)}">募集リンクをコピー</button>` : ""}
     <label class="campaign-schedule-field">受付開始（日本時間）<input class="field" id="campaign-start-at" type="datetime-local" value="${esc(toJstDateTimeLocal(campaign.startAt))}"></label>
     <label class="campaign-schedule-field">受付終了（日本時間）<input class="field" id="campaign-end-at" type="datetime-local" value="${esc(toJstDateTimeLocal(campaign.endAt))}"></label>
     <p class="muted">未設定の項目は開始・終了の制限なしになります。募集の有効/無効設定は変更しません。</p>
@@ -1927,6 +1958,13 @@ window.refreshGoAdmin = async () => {
 };
 
 document.addEventListener("click", (event) => {
+  const copyCampaign = event.target.closest("[data-copy-campaign-link]");
+  if (copyCampaign) {
+    event.preventDefault();
+    event.stopPropagation();
+    copyCampaignLink(copyCampaign.dataset.copyCampaignLink);
+    return;
+  }
   const createRecruitment = event.target.closest("[data-open-recruitment-create]");
   if (createRecruitment) {
     openCreateRecruitmentSheet();

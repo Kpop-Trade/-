@@ -46,6 +46,8 @@ const PROGRESS_STEPS = [
 
 let campaign = null;
 let activeCampaignId = CAMPAIGN_ID;
+let pendingLinkedCampaignId = "";
+let linkedCampaignAuthListenerInstalled = false;
 let campaignSubscription = null;
 let roundSubscription = null;
 let campaignSelectionRequest = 0;
@@ -3024,12 +3026,19 @@ function renderShopLoading(preview) {
       <span class="go-shop-loading-line is-short"></span>
     </section>`;
 }
+function updateGoCampaignUrl(campaignId) {
+  const url = new URL(window.location.href);
+  if (campaignId) url.searchParams.set("go", campaignId);
+  else url.searchParams.delete("go");
+  window.history.replaceState(window.history.state, "", url);
+}
 async function openSheet(requestedCampaignId = CAMPAIGN_ID, preview = null) {
   const campaignId = String(requestedCampaignId || CAMPAIGN_ID);
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(campaignId)) {
     window.showToast?.("募集情報を読み込めませんでした", "error");
     return;
   }
+  updateGoCampaignUrl(campaignId);
   const requestId = ++campaignSelectionRequest;
   const changedCampaign = activeCampaignId !== campaignId;
   const shouldWatchCampaign = changedCampaign || !campaign;
@@ -3051,19 +3060,22 @@ async function openSheet(requestedCampaignId = CAMPAIGN_ID, preview = null) {
   }
   if (requestId !== campaignSelectionRequest) return;
   if (!campaignSnap.exists()) {
-    window.showToast?.("この募集は削除されました", "info");
-    body().innerHTML = `<p class="go-bank-status" role="status">この募集は削除されました。</p>`;
+    window.showToast?.("募集が見つかりません（終了または削除された可能性があります）", "info");
+    updateGoCampaignUrl("");
+    modal(false);
     return;
   }
   const selectedCampaign = campaignSnap.data() || {};
   if (campaignId !== CAMPAIGN_ID && selectedCampaign.type !== "official") {
-    window.showToast?.("募集情報を読み込めませんでした", "error");
-    body().innerHTML = `<p class="go-bank-status" role="alert">募集情報を読み込めませんでした。</p>`;
+    window.showToast?.("募集が見つかりません（終了または削除された可能性があります）", "info");
+    updateGoCampaignUrl("");
+    modal(false);
     return;
   }
   if (selectedCampaign.deleted === true || selectedCampaign.deletedAt) {
-    window.showToast?.("この募集は削除されました", "info");
-    body().innerHTML = `<p class="go-bank-status" role="status">この募集は削除されました。</p>`;
+    window.showToast?.("募集が見つかりません（終了または削除された可能性があります）", "info");
+    updateGoCampaignUrl("");
+    modal(false);
     return;
   }
   campaign = selectedCampaign;
@@ -3073,10 +3085,21 @@ async function openSheet(requestedCampaignId = CAMPAIGN_ID, preview = null) {
   if (shouldWatchCampaign) watchCampaign(campaignId);
   applyBanner();
   if (!uid()) {
+    pendingLinkedCampaignId = campaignId;
+    if (!linkedCampaignAuthListenerInstalled) {
+      linkedCampaignAuthListenerInstalled = true;
+      onAuthStateChanged(getAuth(getApp()), (user) => {
+        if (!user || !pendingLinkedCampaignId) return;
+        const linkedId = pendingLinkedCampaignId;
+        pendingLinkedCampaignId = "";
+        openSheet(linkedId);
+      }, (error) => console.error("GO campaign auth state failed", error));
+    }
     modal(false);
     window.openAuthChoiceModal?.() || window.login?.();
     return;
   }
+  pendingLinkedCampaignId = "";
   renderShop();
 }
 function closeSheet() {
@@ -3095,6 +3118,8 @@ function closeSheet() {
   checkoutOverride = null;
   setSheetMode("shop");
   modal(false);
+  pendingLinkedCampaignId = "";
+  updateGoCampaignUrl("");
 }
 let lastOfferKey = "";
 function offerKey() {
