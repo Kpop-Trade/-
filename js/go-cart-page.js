@@ -1,11 +1,18 @@
 (function () {
   const CART_KEY = "mybias_go_cart_official";
   const CART_VIEW_CACHE_KEY = "mybias_go_cart_view_v1";
+  const GO_SHIPPING_RATE = 250;
+  const GO_SHIPPING_ITEM_UNIT = 5;
   const selected = new Set();
   let addressHtml = "";
   let addressLoadedFor = "";
   let activeGoOrderCount = Number(window.getGoOrderStatusCount?.()) || 0;
   let paintGeneration = 0;
+
+  function goShippingFeeForItemCount(itemCount) {
+    const quantity = Math.max(0, Math.floor(Number(itemCount) || 0));
+    return quantity > 0 ? Math.ceil(quantity / GO_SHIPPING_ITEM_UNIT) * GO_SHIPPING_RATE : 0;
+  }
 
   function cartViewCacheKey(campaignId = "official") {
     const uid = window.__readFirebaseUser?.()?.uid || window.currentUser?.uid || window.auth?.currentUser?.uid || "";
@@ -37,7 +44,7 @@
       active: !!data.active,
       recruitmentStatus: String(data.recruitmentStatus || "受付終了"),
       title: String(data.title || "公式 共同購入"),
-      shippingFee: Number(data.shippingFee) || 0,
+      shippingFee: goShippingFeeForItemCount((data.lines || []).reduce((sum, line) => sum + line.qty, 0)),
       photo: String(data.photo || ""),
       roundReady: !!data.roundReady,
       roundInventoryError: !!data.roundInventoryError,
@@ -207,7 +214,8 @@
     } else syncSelection(lines);
     const checked = lines.filter((line) => selected.has(String(line.memberId)) && line.available);
     const goods = checked.reduce((sum, line) => sum + (Number(line.unitPrice) || 0) * line.qty, 0);
-    const shipping = checked.length ? Number(data.shippingFee) || 0 : 0;
+    const itemCount = checked.reduce((sum, line) => sum + Math.max(0, Math.floor(Number(line.qty) || 0)), 0);
+    const shipping = goShippingFeeForItemCount(itemCount);
     const total = goods + shipping;
     const ordersLink = activeGoOrderCount > 0
       ? `<button type="button" class="cart-go-orders-link" data-cart-orders>共同購入の注文情報を見る（${esc(activeGoOrderCount)}件）</button>`
@@ -264,10 +272,10 @@
       <section class="cart-summary" aria-label="ご注文金額">
         <h2 style="margin:0 0 8px;font-size:15px">ご注文金額</h2>
         <div><span>商品合計</span><strong>${yen(goods)}</strong></div>
-        <div><span>想定送料</span><strong>${yen(shipping)}</strong></div>
+        <div><span>想定送料（${itemCount}個）</span><strong>${yen(shipping)}</strong></div>
         <hr>
         <p class="is-total"><span>合計想定金額</span><strong>${yen(total)}</strong></p>
-        <p class="cart-ship-footnote"><span>税込・送料込 · ※日本国内のみ</span></p>
+        <p class="cart-ship-footnote"><span>5個ごとに250円 · 税込・送料込 · ※日本国内のみ</span></p>
       </section>
       <button type="button" class="cart-pay" data-cart-checkout ${!cached && checked.length && data.ready && data.active && checked.every((line) => line.available) ? "" : "disabled"}>選択した商品を申し込む</button>`
       : `<div class="cart-empty">
