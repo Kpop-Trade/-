@@ -46,7 +46,7 @@ const DEFAULT_PAYMENT_SETTINGS = {
   paypayDisplayName: "",
   paypayQrUrl: "",
   paypayReceiveUrl: "",
-  paypayNote: "※PayPayマネーのみ対応（マネーライト不可）。送金リンクを下のフォームから報告してください"
+  paypayNote: "※PayPayマネーのみ対応（マネーライト不可）。"
 };
 const BULK_STATUS_OPTIONS = [
   ["pending", "確認待ち"], ["awaiting_payment", "入金待ち"], ["reported", "支払い報告済"],

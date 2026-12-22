@@ -32,7 +32,7 @@ const DEFAULT_PAYMENT_SETTINGS = {
   bankTransferEnabled: true,
   bankNote: "お振込手数料はお客様負担となります。振込人名義は注文者名と一致させてください。",
   paypayEnabled: false,
-  paypayNote: "※PayPayマネーのみ対応（マネーライト不可）。送金リンクを下のフォームから報告してください"
+  paypayNote: "※PayPayマネーのみ対応（マネーライト不可）。"
 };
 const PROGRESS_STEPS = [
   ["recruiting", "募集・確認中"],
@@ -1915,7 +1915,7 @@ function renderSubmitted(order) {
     ${policyCard()}
     <button type="button" class="go-bank-submit" id="go-orders-btn">注文情報を見る</button>
   `;
-  document.getElementById("go-orders-btn").onclick = openOrderStatus;
+  document.getElementById("go-orders-btn").onclick = () => openOrderStatus(order.id);
   bindGallery(body());
   bindPaymentAmountCopy(order);
   if (orderPaymentMethod(order) === "paypay") revealPayPay(order, order.paypayInfo);
@@ -1931,7 +1931,7 @@ function paymentDetailsHtml(order) {
       <button type="button" class="go-bank-copy" data-copy-payment-amount="${esc(order.id)}">金額をコピー</button>
     </div>
     <p>支払期限：${esc(when(order.paymentDeadline) || "注文情報でご確認ください")}</p>
-    ${isPayPay ? `<p>PayPayで送金後、下の「PayPayで支払い完了を報告する」フォームから送金リンクまたは取引情報をお知らせください。</p>` : ""}
+    ${isPayPay ? `<p>PayPayで送金後、「注文情報を見る」から支払い完了を報告してください。</p>` : ""}
     <div id="go-pay-${esc(order.id)}" class="go-bank-muted" role="status" aria-live="polite">${isPayPay ? "PayPay受取情報を取得しています…" : "振込先を取得しています…"}</div>
   </section>`;
 }
@@ -2069,7 +2069,10 @@ function paintPayPaySlot(order, info) {
   const displayName = String(info?.paypayDisplayName || "").trim();
   const receiveUrl = String(info?.paypayReceiveUrl || "").trim();
   const qrUrl = String(info?.paypayQrUrl || "").trim();
-  const note = String(info?.paypayNote || paymentSettings.paypayNote || DEFAULT_PAYMENT_SETTINGS.paypayNote).trim();
+  const note = String(info?.paypayNote || paymentSettings.paypayNote || DEFAULT_PAYMENT_SETTINGS.paypayNote)
+    .replace(/送金リンクを下のフォームから報告してください/g, "")
+    .replace(/下の「PayPayで支払い完了を報告する」フォームから[^。]*。?/g, "")
+    .trim();
   slot.classList.remove("go-bank-muted");
   slot.classList.add("go-bank-account");
   if (!displayName && !isHttpsUrl(qrUrl) && !isPayPayUrl(receiveUrl)) {
@@ -2117,16 +2120,45 @@ function revealPayPay(order, initialInfo = null) {
 }
 
 async function myOrders(orderId = "", ownerUid = uid()) {
-  const snap = await getDocs(query(collection(db(), "goOrders"), where("uid", "==", ownerUid)));
-  const orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  if (orderId && !orderId.includes("/") && !orders.some((order) => order.id === orderId)) {
-    const targetSnap = await getDoc(doc(db(), "goOrders", orderId));
-    if (targetSnap.exists() && targetSnap.data()?.uid === ownerUid) {
-      orders.push({ id: targetSnap.id, ...targetSnap.data() });
+  let directOrder = null;
+  if (orderId && !orderId.includes("/")) {
+    try {
+      const targetSnap = await getDoc(doc(db(), "goOrders", orderId));
+      if (targetSnap.exists() && targetSnap.data()?.uid === ownerUid) {
+        directOrder = { id: targetSnap.id, ...targetSnap.data() };
+      }
+    } catch (error) {
+      console.error("go order direct read failed", {
+        orderId,
+        code: error?.code || "",
+        message: error?.message || "",
+        error
+      });
     }
   }
+  let orders;
+  let completeOrderList = true;
+  try {
+    const snap = await getDocs(query(collection(db(), "goOrders"), where("uid", "==", ownerUid)));
+    orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  } catch (error) {
+    if (!directOrder) throw error;
+    console.warn("go order list read failed; using the requested order document", {
+      orderId,
+      code: error?.code || "",
+      message: error?.message || "",
+      error
+    });
+    orders = [directOrder];
+    completeOrderList = false;
+  }
+  if (directOrder && !orders.some((order) => order.id === directOrder.id)) {
+    orders.push(directOrder);
+    completeOrderList = false;
+  }
   const sorted = orders.sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
-  if (ownerUid && ownerUid === buyerOrderCacheOwnerUid && ownerUid === uid()) {
+  sorted.complete = completeOrderList;
+  if (completeOrderList && ownerUid && ownerUid === buyerOrderCacheOwnerUid && ownerUid === uid()) {
     writeBuyerOrderCaches(ownerUid, sorted);
   }
   return sorted;
@@ -2630,7 +2662,7 @@ function bindReceiptEmailControls() {
 }
 async function paintMyOrders(orders, orderId, orderMode, renderId, loadPrivateDetails) {
   if (renderId !== buyerOrderRenderId) return;
-  publishGoOrderCount(orders);
+  if (orders.complete !== false) publishGoOrderCount(orders);
   if (orderId) {
     const order = orders.find((row) => row.id === orderId);
     if (order) {
@@ -2697,7 +2729,7 @@ async function paintMyOrders(orders, orderId, orderMode, renderId, loadPrivateDe
   renderBuyerOrderList(orders, orderMode);
 }
 function showBuyerOrderLoadError(orderId, orderMode, hasCache) {
-  const content = `<div class="go-order-load-error" role="alert">注文情報を読み込めませんでした。<button type="button" class="go-bank-textbtn" data-retry-go-orders>再試行</button></div>`;
+  const content = `<div class="go-order-load-error" role="alert"><span>注文情報を読み込めませんでした。</span><button type="button" class="go-bank-textbtn" data-retry-go-orders>再試行</button></div>`;
   body().removeAttribute("aria-busy");
   if (hasCache) {
     body().insertAdjacentHTML("afterbegin", content);
@@ -2706,17 +2738,17 @@ function showBuyerOrderLoadError(orderId, orderMode, hasCache) {
   }
   animateBuyerOrderContent();
   body().querySelector("[data-retry-go-orders]")?.addEventListener("click", () => {
-    renderMyOrders(orderId, orderMode);
+    renderMyOrders(orderId, orderMode, true);
   });
 }
-async function renderMyOrders(orderId = "", orderMode = buyerOrderViewMode) {
+async function renderMyOrders(orderId = "", orderMode = buyerOrderViewMode, forceRefresh = false) {
   buyerOrderViewMode = orderMode;
   buyerSelectedOrderId = orderId;
   const renderId = ++buyerOrderRenderId;
   const ownerUid = uid();
   setSheetMode("orders", orderMode, !!orderId);
   title(orderId ? "" : orderMode === "history" ? "購入履歴" : "注文情報");
-  const cachedOrders = readBuyerOrderCache(ownerUid, orderMode);
+  const cachedOrders = forceRefresh ? null : readBuyerOrderCache(ownerUid, orderMode);
   if (cachedOrders) {
     await paintMyOrders(cachedOrders, orderId, orderMode, renderId, false);
   } else if (document.getElementById("go-bank-modal")?.classList.contains("is-order-page")) {
@@ -2731,7 +2763,13 @@ async function renderMyOrders(orderId = "", orderMode = buyerOrderViewMode) {
     if (renderId !== buyerOrderRenderId || uid() !== ownerUid) return;
     await paintMyOrders(orders, orderId, orderMode, renderId, true);
   } catch (error) {
-    console.warn("go order read:", error?.code || error);
+    console.error("go order read failed", {
+      orderId,
+      orderMode,
+      code: error?.code || "",
+      message: error?.message || "",
+      error
+    });
     if (renderId !== buyerOrderRenderId || uid() !== ownerUid) return;
     showBuyerOrderLoadError(orderId, orderMode, !!cachedOrders);
   }
