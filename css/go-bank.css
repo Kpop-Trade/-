@@ -218,6 +218,47 @@
 .go-bank-payment-summary > strong { font-size: 17px; }
 .go-bank-payment-summary > button { grid-column: 2; grid-row: 1 / 3; }
 .go-bank-payment-card > p { margin: 8px 0; color: #667085; font-size: 12px; }
+.go-paypay-checkout[hidden] { display: none !important; }
+.go-paypay-checkout {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid #f9a8d4;
+  border-radius: 14px;
+  background: #fff7fb;
+}
+.go-paypay-checkout > strong { color: #831843; font-size: 13px; }
+.go-paypay-checkout-total {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 8px;
+}
+.go-paypay-checkout-total > span { color: #667085; font-size: 12px; }
+.go-paypay-checkout-total > strong { font-size: 17px; }
+.go-paypay-checkout-total > button { grid-column: 2; grid-row: 1 / 3; }
+.go-paypay-checkout > p { margin: 8px 0; color: #667085; font-size: 12px; line-height: 1.5; }
+.go-paypay-checkout .go-paypay-checkout-hint { color: #831843; }
+.go-paypay-checkout-qr {
+  display: block;
+  width: min(180px, 100%);
+  max-height: 210px;
+  margin: 10px auto;
+  object-fit: contain;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+.go-paypay-checkout-link {
+  display: inline-flex;
+  margin: 8px 0;
+  color: #0369a1;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: underline;
+}
+.go-paypay-checkout .go-bank-label { margin-top: 8px; }
+.go-paypay-checkout .go-bank-error { margin-bottom: 0; }
 .go-bank-body .go-bank-payment-method { margin: 0; color: #111827; }
 .go-bank-check[hidden] { display: none !important; }
 .go-bank-account .go-paypay-link {

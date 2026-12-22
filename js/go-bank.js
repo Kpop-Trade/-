@@ -113,6 +113,11 @@ function campaignDeleted() { return campaign?.deleted === true || !!campaign?.de
 function campaignStatus() { return goCampaignStatus(campaign); }
 function campaignAccepting() { return campaignStatus() === "受付中"; }
 function orderPaymentMethod(order) { return order?.paymentMethod === "paypay" ? "paypay" : "bank_transfer"; }
+function orderStatusLabel(order) {
+  return orderPaymentMethod(order) === "paypay" && order.status === "awaiting_payment" && order.paymentReportedAt
+    ? "支払い報告あり（入金確認待ち）"
+    : STATUS_LABEL[order.status] || order.status;
+}
 function isPayPayUrl(value) {
   try {
     const url = new URL(String(value || ""));
@@ -1563,6 +1568,20 @@ function renderForm(shipping) {
     </section>
     <label class="go-bank-label" for="go-payment-method">支払い方法</label>
     <select id="go-payment-method" class="go-bank-payment-method" disabled><option value="">決済設定を読み込んでいます…</option></select>
+    <section id="go-paypay-checkout" class="go-paypay-checkout" hidden>
+      <strong>PayPayでお支払い</strong>
+      <div class="go-paypay-checkout-total"><span>お支払い合計</span><strong>${yen(totals().total)}</strong>
+        <button type="button" class="go-bank-copy" id="go-paypay-copy-total">金額をコピー</button>
+      </div>
+      <div id="go-paypay-checkout-config"></div>
+      <p class="go-paypay-checkout-hint">送金後、送金リンクとPayPay表示名または取引メモを入力して、この画面で注文を確定できます。入力を省略した場合は、あとから「注文情報」から報告できます。</p>
+      <label class="go-bank-label" for="go-checkout-paypay-link">PayPay送金リンク（任意）</label>
+      <input id="go-checkout-paypay-link" type="url" maxlength="1000" placeholder="https://pay.paypay.ne.jp/...">
+      <p id="go-err-paypay-link" class="go-bank-error"></p>
+      <label class="go-bank-label" for="go-checkout-paypay-sender">PayPay表示名 / 取引メモ（任意）</label>
+      <input id="go-checkout-paypay-sender" maxlength="80" placeholder="PayPayで表示される名前など">
+      <p id="go-err-paypay-sender" class="go-bank-error"></p>
+    </section>
     <p id="go-payment-method-note" class="go-bank-muted"></p>
     <p id="go-shipping-status" class="go-bank-muted" role="status">配送先情報を確認中…</p>
     <p id="go-err-items" class="go-bank-error"></p>
@@ -1624,6 +1643,14 @@ function renderForm(shipping) {
     checkoutPaymentMethod = event.target.value;
     updateCheckoutPaymentUI();
   };
+  document.getElementById("go-paypay-copy-total").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(yen(totals().total));
+      document.getElementById("go-paypay-copy-total").textContent = "コピーしました";
+    } catch (_) {
+      document.getElementById("go-paypay-copy-total").textContent = "コピーできませんでした";
+    }
+  };
   refreshCheckoutPaymentOptions();
   updateCheckoutPaymentUI();
   document.getElementById("go-submit").onclick = submitOrder;
@@ -1634,13 +1661,27 @@ function renderForm(shipping) {
 
 function updateCheckoutPaymentUI() {
   const isPayPay = checkoutPaymentMethod === "paypay";
+  const paypayCheckout = document.getElementById("go-paypay-checkout");
+  const paypayConfig = document.getElementById("go-paypay-checkout-config");
   const label = document.getElementById("go-transfer-label");
   const input = document.getElementById("go-transfer");
   const note = document.getElementById("go-transfer-note");
+  const transferError = document.getElementById("go-err-transfer");
   const methodNote = document.getElementById("go-payment-method-note");
   const feeAgreement = document.getElementById("go-fee-agreement");
+  if (paypayCheckout) paypayCheckout.hidden = !isPayPay;
+  if (paypayConfig) {
+    paypayConfig.innerHTML = `
+      ${paymentSettings.paypayDisplayName ? `<p>送金先表示名：<strong>${esc(paymentSettings.paypayDisplayName)}</strong></p>` : ""}
+      ${isHttpsUrl(paymentSettings.paypayQrUrl) ? `<img class="go-paypay-checkout-qr" src="${esc(paymentSettings.paypayQrUrl)}" alt="PayPayマイコードQR" loading="lazy">` : ""}
+      ${isPayPayUrl(paymentSettings.paypayReceiveUrl) ? `<a class="go-paypay-checkout-link" href="${esc(paymentSettings.paypayReceiveUrl)}" target="_blank" rel="noopener noreferrer">PayPayで送金する</a>` : ""}`;
+  }
   if (label) label.textContent = isPayPay ? "PayPay表示名（任意）" : "振込名義（カタカナ）";
   if (input) input.placeholder = isPayPay ? "PayPayで使用する表示名" : "ヤマダハナコ";
+  if (label) label.hidden = isPayPay;
+  if (input) input.hidden = isPayPay;
+  if (note) note.hidden = isPayPay;
+  if (transferError) transferError.hidden = isPayPay;
   if (note) note.textContent = isPayPay
     ? "PayPayで送金した後、注文情報から送金内容を報告できます。"
     : "配送先の氏名と違っても大丈夫です。振込時は「注文番号＋この名義」にしてください。";
@@ -1651,7 +1692,10 @@ function updateCheckoutPaymentUI() {
       : !availableCheckoutPaymentMethods().length
         ? "現在利用できる決済方法はありません。運営へお問い合わせください。"
         : isPayPay
-          ? paymentSettings.paypayNote || DEFAULT_PAYMENT_SETTINGS.paypayNote
+          ? String(paymentSettings.paypayNote || DEFAULT_PAYMENT_SETTINGS.paypayNote)
+            .replace(/送金リンクを下のフォームから報告してください/g, "")
+            .replace(/下の「PayPayで支払い完了を報告する」フォームから[^。]*。?/g, "")
+            .trim()
           : paymentSettings.bankNote || DEFAULT_PAYMENT_SETTINGS.bankNote;
   if (feeAgreement) feeAgreement.hidden = isPayPay;
   syncGoLiquidConfirm();
@@ -1712,10 +1756,13 @@ function goFormReady() {
     const itemsOk = items.length > 0 && items.every((item) => memberAvailable(item.memberId));
     const isPayPay = checkoutPaymentMethod === "paypay";
     const transferOk = isPayPay ? transfer.length <= 40 : katakana(transfer);
+    const paypayLink = document.getElementById("go-checkout-paypay-link")?.value.trim() || "";
+    const paypaySenderName = document.getElementById("go-checkout-paypay-sender")?.value.trim() || "";
+    const paypayInfoOk = !isPayPay || ((!paypayLink || isPayPayUrl(paypayLink)) && paypaySenderName.length <= 80);
     const agreements = ["go-agree-payment", "go-agree-cancel", "go-agree-terms", "go-agree-cancel-policy"];
     if (!isPayPay) agreements.push("go-agree-fee");
     const agreed = agreements.every((id) => document.getElementById(id)?.checked);
-    return !!(name && katakana(kana) && zipOk(zip) && address1 && phone && transferOk && contact && validEmail(receiptEmail) && itemsOk && agreed);
+    return !!(name && katakana(kana) && zipOk(zip) && address1 && phone && transferOk && paypayInfoOk && contact && validEmail(receiptEmail) && itemsOk && agreed);
   } catch (_) {
     return false;
   }
@@ -1751,6 +1798,8 @@ function validate() {
   const transfer = document.getElementById("go-transfer").value.trim();
   const contact = document.getElementById("go-contact").value.trim();
   const buyerEmail = document.getElementById("go-receipt-email").value.trim();
+  const paypayLink = document.getElementById("go-checkout-paypay-link").value.trim();
+  const paypaySenderName = document.getElementById("go-checkout-paypay-sender").value.trim();
   let ok = true;
   const fail = (id, message) => { setError(id, message); if (message) ok = false; };
   fail("go-err-name", name ? "" : "氏名を入力してください");
@@ -1762,6 +1811,10 @@ function validate() {
   fail("go-err-transfer", isPayPay
     ? (transfer.length <= 40 ? "" : "PayPay表示名は40文字以内で入力してください")
     : (katakana(transfer) ? "" : "振込名義はカタカナで入力してください"));
+  fail("go-err-paypay-link", !isPayPay || !paypayLink || isPayPayUrl(paypayLink)
+    ? "" : "PayPayの有効なHTTPS送金リンクを入力してください");
+  fail("go-err-paypay-sender", !isPayPay || paypaySenderName.length <= 80
+    ? "" : "PayPay表示名 / 取引メモは80文字以内で入力してください");
   fail("go-err-contact", contact ? "" : "X ID またはメールアドレスを入力してください");
   fail("go-err-receipt-email", validEmail(buyerEmail) ? "" : "購入明細を受け取るメールアドレスを正しく入力してください");
   const selected = totals().items;
@@ -1775,7 +1828,7 @@ function validate() {
   if (!isPayPay) agreements.push("go-agree-fee");
   const agreed = agreements.every((id) => document.getElementById(id).checked);
   fail("go-err-agree", agreed ? "" : "注意事項への同意が必要です");
-  return ok ? { name, kana, zip, address1, address2: document.getElementById("go-address2").value.trim(), phone, transfer, contact, buyerEmail, paymentMethod: checkoutPaymentMethod, sync: document.getElementById("go-sync").checked } : null;
+  return ok ? { name, kana, zip, address1, address2: document.getElementById("go-address2").value.trim(), phone, transfer, contact, buyerEmail, paymentMethod: checkoutPaymentMethod, paypayLink, paypaySenderName, sync: document.getElementById("go-sync").checked } : null;
 }
 
 async function submitOrder() {
@@ -1810,6 +1863,8 @@ async function submitOrder() {
       campaignId: activeCampaignId,
       items: t.items,
       paymentMethod: form.paymentMethod,
+      paypayLink: form.paypayLink,
+      paypaySenderName: form.paypaySenderName,
       agreed: true,
       contact: { contact: form.contact, buyerEmail: form.buyerEmail },
       shipping: {
@@ -1838,6 +1893,9 @@ async function submitOrder() {
       shippingFee: response.data.shippingFee,
       bankAccount: response.data.bankAccount,
       paymentMethod: form.paymentMethod,
+      paypayLink: form.paypayLink,
+      paypaySenderName: form.paypaySenderName,
+      paymentReportedAt: !!(form.paypayLink || form.paypaySenderName),
       paypayInfo: response.data.paypayInfo,
       transferName: form.transfer,
       paymentDeadline: Timestamp.fromMillis(response.data.deadlineAtMs),
@@ -1931,6 +1989,9 @@ function renderSubmitted(order) {
     <div class="go-bank-pay">
       <div style="font-size:18px;font-weight:900">注文番号 ${esc(order.orderCode)}</div>
       <p>応募を受け付けました。ステータスは入金待ちです。支払期限までに、選択した方法でお支払いください。</p>
+      ${order.paymentReportedAt ? `<p>PayPay送金情報を受け付けました。運営の入金確認をお待ちください。</p>
+        ${order.paypayLink ? `<p>送金リンク：${esc(order.paypayLink)}</p>` : ""}
+        ${order.paypaySenderName ? `<p>PayPay表示名 / 取引メモ：${esc(order.paypaySenderName)}</p>` : ""}` : ""}
       ${paymentDetailsHtml(order)}
       <p class="go-bank-muted">※閉じたあとも「注文情報」から支払い案内を確認できます。</p>
     </div>
@@ -1953,7 +2014,9 @@ function paymentDetailsHtml(order) {
       <button type="button" class="go-bank-copy" data-copy-payment-amount="${esc(order.id)}">金額をコピー</button>
     </div>
     <p>支払期限：${esc(when(order.paymentDeadline) || "注文情報でご確認ください")}</p>
-    ${isPayPay ? `<p>PayPayで送金後、「注文情報を見る」から支払い完了を報告してください。</p>` : ""}
+    ${isPayPay ? `<p>${order.paymentReportedAt
+      ? "送金情報を受け付けました。運営の入金確認をお待ちください。"
+      : "PayPay送金後、送金リンクなどを入力して支払い完了を報告してください。"}</p>` : ""}
     <div id="go-pay-${esc(order.id)}" class="go-bank-muted" role="status" aria-live="polite">${isPayPay ? "PayPay受取情報を取得しています…" : "振込先を取得しています…"}</div>
   </section>`;
 }
@@ -2372,7 +2435,7 @@ function buyerOrderListCardHtml(order) {
       <span class="go-order-list-copy">
         <span class="go-order-list-top">
           <strong class="go-order-list-product">${esc(order.productName || order.campaignTitle || campaign?.title || "公式 共同購入")}</strong>
-          <span class="go-bank-status ${orderStatusClass(order.status)}">${esc(STATUS_LABEL[order.status] || order.status)}</span>
+          <span class="go-bank-status ${orderStatusClass(order.status)}">${esc(orderStatusLabel(order))}</span>
         </span>
         <span class="go-order-code">${esc(orderCode)}</span>
         <span class="go-order-items">${items || "購入内容を確認できません"}</span>
@@ -2486,9 +2549,11 @@ function readOnlyOrderHistoryHtml(order) {
 }
 function buyerPayPayReportHtml(order) {
   if (orderPaymentMethod(order) !== "paypay") return "";
-  if (order.status === "reported") {
+  if (order.status === "reported" || order.paymentReportedAt) {
     return `<section class="go-transfer-report"><strong>PayPay支払い報告</strong>
-      ${order.paypayLink ? `<p>送金リンク：${esc(order.paypayLink)}</p>` : ""}
+      ${order.paypayLink ? `<p>送金リンク：${isPayPayUrl(order.paypayLink)
+        ? `<a href="${esc(order.paypayLink)}" target="_blank" rel="noopener noreferrer">${esc(order.paypayLink)}</a>`
+        : esc(order.paypayLink)}</p>` : ""}
       ${order.paypaySenderName ? `<p>PayPay表示名：${esc(order.paypaySenderName)}</p>` : ""}
       ${order.paypayTransactionId ? `<p>取引番号：${esc(order.paypayTransactionId)}</p>` : ""}
       <p class="go-bank-muted">報告日時：${esc(when(order.paymentReportedAt) || "—")}</p></section>`;
@@ -2543,7 +2608,7 @@ function buyerOrderDetailHtml(order, refundBank, orderMode, trackingOrder) {
   return `<section id="go-order-detail" class="go-order-detail-screen" data-order="${esc(order.id)}">
     ${photos.length ? galleryHtml(photos, true) : `<div class="go-order-photo-empty" aria-label="商品画像なし">商品画像</div>`}
     <div class="go-order-detail-summary">
-      <div class="go-order-detail-top"><h3>${esc(campaign?.title || "公式 共同購入")}</h3><span class="go-bank-status ${orderStatusClass(order.status)}">${esc(STATUS_LABEL[order.status] || order.status)}</span></div>
+      <div class="go-order-detail-top"><h3>${esc(campaign?.title || "公式 共同購入")}</h3><span class="go-bank-status ${orderStatusClass(order.status)}">${esc(orderStatusLabel(order))}</span></div>
       <p class="go-order-detail-code">${esc(orderCode)}</p>
       <ul class="go-order-member-lines">${items.map((item) => `<li>${esc(item.memberName || "メンバー")} × ${esc(item.qty)}</li>`).join("") || "<li>購入内容を確認できません</li>"}</ul>
       <div class="go-order-detail-total"><span>合計（税込・送料込）</span><strong>${yen(order.totalAmount)}</strong></div>

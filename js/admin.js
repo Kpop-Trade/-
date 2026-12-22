@@ -132,7 +132,7 @@ async function loadGoAdminEmbed() {
       const dialog = source.querySelector("dialog#tracking-dialog");
       if (!appElement || !dialog) throw new Error("管理画面のコンテンツが見つかりません");
       goShell.replaceChildren(appElement, dialog);
-      await import("./go-admin-page.js?v=20261222-campaign-share-links");
+      await import("./go-admin-page.js?v=20261223-paypay-checkout-report-campaign-share-links");
     })().catch((error) => {
       goAdminLoadPromise = null;
       throw error;

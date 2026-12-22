@@ -27,6 +27,14 @@ const STATUS = {
   shipped: "発送済", cancelled: "キャンセル", expired: "期限切",
   refund_pending: "返金待ち", refunded: "返金完了"
 };
+function hasPendingPayPayReport(order) {
+  return order?.paymentMethod === "paypay" && order.status === "awaiting_payment" && !!order.paymentReportedAt;
+}
+function orderStatusLabel(order) {
+  return hasPendingPayPayReport(order)
+    ? "支払い報告あり（入金確認待ち）"
+    : STATUS[order.status] || order.status;
+}
 const STATUS_OPTION_GROUPS = [
   ["確認・振込", [["pending", "確認待ち"], ["reported", "支払い報告済"]]],
   ["入金・発送", [["awaiting_payment", "入金待ち"], ["confirmed", "入金済"], ["preparing", "発送準備中"], ["shipped", "発送済"]]],
@@ -312,16 +320,16 @@ function renderDashboard() {
   const orders = filteredOrders();
   const groups = allGroups();
   const count = (predicate) => orders.filter(predicate).length;
-  const confirmation = count((order) => order.status === "reported" || order.status === "pending");
-  const awaiting = count((order) => order.status === "awaiting_payment");
+  const confirmation = count((order) => order.status === "reported" || order.status === "pending" || hasPendingPayPayReport(order));
+  const awaiting = count((order) => order.status === "awaiting_payment" && !hasPendingPayPayReport(order));
   const ready = groups.filter(groupReady).length;
   const reportCount = activeReports().length;
   const activities = [
     ...orders.map((order) => ({
       at: order.reportedAt || order.createdAt,
-      title: `${order.status === "reported" ? "振込完了報告" : "共同購入の注文"}：${order.transferName || order.orderCode || order.id}`,
-      detail: `${order.orderCode || order.id}・${money(order.totalAmount)}・${STATUS[order.status] || order.status}`,
-      status: STATUS[order.status] || order.status,
+      title: `${order.status === "reported" ? "振込完了報告" : hasPendingPayPayReport(order) ? "PayPay支払い報告（確認待ち）" : "共同購入の注文"}：${order.transferName || order.orderCode || order.id}`,
+      detail: `${order.orderCode || order.id}・${money(order.totalAmount)}・${orderStatusLabel(order)}`,
+      status: orderStatusLabel(order),
       positive: PAID.has(order.status) || order.status === "shipped"
     })),
     ...state.emailLogs.map((log) => ({
@@ -336,7 +344,7 @@ function renderDashboard() {
     const campaignOrders = state.orders.filter((order) => order.campaignId === campaignId);
     const campaignGroups = buildShipmentGroups(campaignOrders, state.shipping);
     const campaignCount = (predicate) => campaignOrders.filter(predicate).length;
-    const campaignConfirmation = campaignCount((order) => order.status === "pending" || order.status === "reported");
+    const campaignConfirmation = campaignCount((order) => order.status === "pending" || order.status === "reported" || hasPendingPayPayReport(order));
     const campaignReady = campaignGroups.filter(groupReady).length;
     const campaignHeld = campaignGroups.filter(hasPaymentHold).length;
     const campaignSales = campaignOrders.filter((order) => PAID.has(order.status) || order.status === "preparing" || order.status === "shipped")
@@ -344,7 +352,7 @@ function renderDashboard() {
     return `<article class="card campaign-card"><div class="section-title"><h2>${esc(state.campaignRecords.get(campaignId)?.title || campaignId)}</h2><span class="badge">${campaignOrders.length}注文</span></div>
       <div class="stats">
         ${stat("総注文数", campaignOrders.length)}
-        ${stat("入金待ち", campaignCount((order) => order.status === "awaiting_payment"))}
+        ${stat("入金待ち", campaignCount((order) => order.status === "awaiting_payment" && !hasPendingPayPayReport(order)))}
         ${stat("確認待ち", campaignConfirmation)}
         ${stat("発送待ち", campaignReady)}
         ${stat("発送済", campaignCount((order) => order.status === "shipped"))}
@@ -409,7 +417,7 @@ function statusFilter(order) {
   const filter = state.statusFilter;
   if (filter === "all") return true;
   if (filter === "awaiting") return order.status === "awaiting_payment";
-  if (filter === "review") return order.status === "pending" || order.status === "reported";
+  if (filter === "review") return order.status === "pending" || order.status === "reported" || hasPendingPayPayReport(order);
   if (filter === "paid") return PAID.has(order.status) || order.status === "preparing";
   if (filter === "shipped") return order.status === "shipped";
   return order.status === "cancelled" || order.status === "expired";
@@ -653,7 +661,7 @@ function orderCard(order, shipmentGroup) {
     && ["pending", "reported", "awaiting_payment"].includes(order.status);
   return `<article class="order-row" id="go-order-${esc(order.id)}">
     <button class="order-card-open" type="button" data-order-detail="${esc(order.id)}" aria-label="${esc(order.orderCode || order.id)} の注文詳細を開く">
-      <span class="order-summary"><strong class="order-code">${esc(order.orderCode || order.id)}</strong><span class="badge">${esc(STATUS[order.status] || order.status)}</span></span>
+      <span class="order-summary"><strong class="order-code">${esc(order.orderCode || order.id)}</strong><span class="badge">${esc(orderStatusLabel(order))}</span></span>
       <span class="item-list">${(order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし"}</span>
       ${!state.campaignId ? `<span class="order-campaign-meta">${campaignThumbnail(order.campaignId, "order-campaign-thumb")}<span>${esc(campaignTitle(order.campaignId))}</span></span>` : ""}
       <span class="order-info">${order.paymentMethod === "paypay" ? "PayPay" : "銀行振込"} / ${esc(order.transferName || "—")} / 氏名 ${esc(ship.name || "—")} / ${esc(buyerEmail || "メール未登録")}<br>${money(order.totalAmount)}${distinctContact ? ` ・ 連絡先 ${esc(distinctContact)}` : ""}</span>
@@ -689,7 +697,7 @@ function renderOrders() {
   const search = state.search.trim().toLowerCase();
   const hasRecruitment = [...state.campaignRecords.values()].some((campaign) =>
     campaign.deleted !== true && !campaign.deletedAt);
-  const reportedCount = filteredOrders().filter((order) => order.status === "reported").length;
+  const reportedCount = filteredOrders().filter((order) => order.status === "reported" || hasPendingPayPayReport(order)).length;
   const excludedOrders = filteredOrders().filter(isShipmentExcluded).map((order) => ({
     id: `order-${order.id}`, orders: [order], latestOrder: order, totalAmount: Number(order.totalAmount) || 0,
     totalQuantity: (order.items || []).reduce((sum, item) => sum + (Number(item.qty) || 0), 0),
@@ -698,7 +706,7 @@ function renderOrders() {
   const groups = [...allGroups(), ...excludedOrders]
     .filter((group) => group.orders.some((order) => statusFilter(order) && orderMatches(order, search)))
     .sort((a, b) => {
-      const priority = (group) => group.orders.some((order) => order.status === "reported") ? 0
+      const priority = (group) => group.orders.some((order) => order.status === "reported" || hasPendingPayPayReport(order)) ? 0
         : group.orders.some((order) => order.status === "pending") ? 1 : 2;
       return priority(a) - priority(b);
     });
@@ -720,7 +728,7 @@ function renderOrders() {
       ${group.hasAddressChanges ? `<p class="warning-box">住所変更あり。採用する届け先を確認してください。</p>` : ""}
       <p class="item-list">${[...group.items].map(([name, qty]) => `${esc(name)} × ${qty}`).join("、")}</p>
       ${group.orders.slice().reverse()
-        .sort((a, b) => Number(b.status === "reported") - Number(a.status === "reported"))
+        .sort((a, b) => Number(b.status === "reported" || hasPendingPayPayReport(b)) - Number(a.status === "reported" || hasPendingPayPayReport(a)))
         .map((order) => orderCard(order, groupByOrderId.get(order.id))).join("")}
     </article>`).join("") || `<div class="empty">該当する注文はありません。</div>`}</div>`;
 }
@@ -1547,7 +1555,7 @@ function openOrderDetail(orderId) {
       <div><strong>内容：</strong>${items}</div>
       <div><strong>金額：</strong>${money(order.totalAmount)}</div>
       <div><strong>支払い方法：</strong>${isPayPay ? "PayPay" : "銀行振込"}</div>
-      <div><strong>ステータス：</strong>${esc(STATUS[order.status] || order.status)}</div>
+      <div><strong>ステータス：</strong>${esc(orderStatusLabel(order))}</div>
       ${isPayPay ? `<div class="detail-paypay-report">
         <strong>PayPay支払い報告 ${order.paymentReportedAt ? `・${esc(dateText(order.paymentReportedAt))}` : ""}</strong>
         ${order.paypayLink ? `<div>送金リンク：${isPayPayUrl(order.paypayLink)
