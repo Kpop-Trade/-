@@ -76,6 +76,12 @@ let photoBusy = false;
 let photoReplaceIndex = -1;
 let galleryState = { urls: [], index: 0 };
 let buyerSelectedOrderId = "";
+let buyerOrderPageToken = "";
+let buyerOrderPageMode = "active";
+let buyerOrderPageOrderId = "";
+let buyerOrderPageActive = false;
+let buyerOrderPageCloseTimer = 0;
+let buyerOrderPageFrame = 0;
 
 function db() { return window.db; }
 function storage() { return getStorage(getApp()); }
@@ -166,21 +172,104 @@ function setError(id, message) {
 function modal(open) {
   const el = document.getElementById("go-bank-modal");
   if (!el) return false;
+  const orderPage = open && el.classList.contains("is-order-page");
   el.classList.toggle("is-open", !!open);
   el.setAttribute("aria-hidden", open ? "false" : "true");
+  el.setAttribute("aria-modal", orderPage ? "false" : "true");
+  el.setAttribute("role", orderPage ? "region" : "dialog");
+  const closeButton = document.getElementById("go-bank-close");
+  if (closeButton) {
+    closeButton.textContent = orderPage ? "←" : "×";
+    closeButton.setAttribute("aria-label", orderPage ? "戻る" : "閉じる");
+  }
   if (open) {
     el.style.setProperty("display", "flex", "important");
     el.style.setProperty("position", "fixed", "important");
     el.style.setProperty("inset", "0", "important");
     el.style.setProperty("z-index", "1000008", "important");
-    el.style.setProperty("align-items", "flex-end", "important");
-    el.style.setProperty("justify-content", "center", "important");
-    el.style.setProperty("background", "rgba(17, 24, 39, .45)", "important");
+    el.style.setProperty("align-items", orderPage ? "stretch" : "flex-end", "important");
+    el.style.setProperty("justify-content", orderPage ? "stretch" : "center", "important");
+    el.style.setProperty("background", orderPage ? "#fff" : "rgba(17, 24, 39, .45)", "important");
   } else {
     ["display", "position", "inset", "z-index", "align-items", "justify-content", "background"].forEach((key) => el.style.removeProperty(key));
   }
   document.body.style.overflow = open ? "hidden" : "";
   return true;
+}
+function presentBuyerOrderPage(orderId, orderMode, animate = true) {
+  const el = document.getElementById("go-bank-modal");
+  if (!el) return false;
+  window.clearTimeout(buyerOrderPageCloseTimer);
+  window.cancelAnimationFrame(buyerOrderPageFrame);
+  buyerOrderPageMode = orderMode;
+  buyerOrderPageOrderId = orderId || "";
+  buyerOrderPageActive = true;
+  el.classList.add("is-order-page");
+  el.classList.remove("is-order-exiting", "is-order-entering");
+  if (animate) el.classList.add("is-order-entering");
+  modal(true);
+  if (animate) {
+    buyerOrderPageFrame = window.requestAnimationFrame(() => {
+      el.classList.remove("is-order-entering");
+    });
+  }
+  renderMyOrders(orderId, orderMode).catch((error) => {
+    console.warn("go order page:", error?.code || error);
+    window.showToast?.("注文情報を表示できませんでした", "error");
+  });
+  return true;
+}
+function openBuyerOrderPage(orderId, orderMode) {
+  const el = document.getElementById("go-bank-modal");
+  if (!el) return false;
+  if (el.classList.contains("is-order-page")) {
+    if (orderMode !== buyerOrderPageMode) {
+      const currentState = window.history.state && typeof window.history.state === "object"
+        ? window.history.state
+        : {};
+      try {
+        window.history.pushState({
+          ...currentState,
+          __goOrderPageToken: buyerOrderPageToken,
+          __goOrderPageMode: orderMode,
+          __goOrderPageOrderId: ""
+        }, "", window.location.href);
+      } catch (error) {
+        console.warn("GO order page history:", error?.name || error);
+      }
+    }
+    return presentBuyerOrderPage(orderId, orderMode, false);
+  }
+  const currentState = window.history.state && typeof window.history.state === "object"
+    ? window.history.state
+    : {};
+  buyerOrderPageToken = `go-orders-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  try {
+    window.history.pushState({
+      ...currentState,
+      __goOrderPageToken: buyerOrderPageToken,
+      __goOrderPageMode: orderMode,
+      __goOrderPageOrderId: orderId || ""
+    }, "", window.location.href);
+  } catch (error) {
+    console.warn("GO order page history:", error?.name || error);
+    buyerOrderPageToken = "";
+  }
+  return presentBuyerOrderPage(orderId, orderMode);
+}
+function leaveBuyerOrderPage() {
+  const el = document.getElementById("go-bank-modal");
+  if (!el || !buyerOrderPageActive) return;
+  buyerOrderPageActive = false;
+  window.clearTimeout(buyerOrderPageCloseTimer);
+  el.classList.remove("is-order-entering");
+  el.classList.add("is-order-exiting");
+  buyerOrderPageCloseTimer = window.setTimeout(() => {
+    if (buyerOrderPageActive) return;
+    el.classList.remove("is-order-page", "is-order-exiting");
+    modal(false);
+    setSheetMode("shop");
+  }, 240);
 }
 function body() { return document.getElementById("go-bank-body"); }
 function title(text) {
@@ -2129,11 +2218,13 @@ function renderBuyerOrderList(orders, orderMode) {
   const empty = orderMode === "active"
     ? `<div class="go-order-empty"><p>進行中の注文はありません。</p><button type="button" class="go-bank-submit" data-open-order-history>購入履歴を見る</button></div>`
     : `<div class="go-order-empty"><p>${orderHistoryFilter === "all" ? "購入履歴はありません。" : "該当する注文はありません。"}</p></div>`;
+  body().removeAttribute("aria-busy");
   body().innerHTML = `${filters}${bundleControls}${visibleOrders.length ? visibleOrders.map(buyerOrderListCardHtml).join("") : empty}
     ${visibleOrders.length ? `<p class="go-order-domestic-note">税込・送料込・※日本国内のみ</p>` : ""}
     ${orderMode === "active" && emailOrder ? buyerReceiptEmailHtml(emailOrder) : ""}`;
+  animateBuyerOrderContent();
   body().querySelectorAll("[data-go-order-open]").forEach((button) => {
-    button.onclick = () => renderMyOrders(button.getAttribute("data-go-order-open"), orderMode);
+    button.onclick = () => openBuyerOrderDetail(button.getAttribute("data-go-order-open"), orderMode);
   });
   body().querySelectorAll("[data-history-filter]").forEach((button) => {
     button.onclick = () => {
@@ -2144,6 +2235,49 @@ function renderBuyerOrderList(orders, orderMode) {
   body().querySelector("[data-open-order-history]")?.addEventListener("click", openPurchaseHistory);
   bindBundleRequestControls(orders, orderMode);
   bindReceiptEmailControls();
+}
+function openBuyerOrderDetail(orderId, orderMode) {
+  const modalEl = document.getElementById("go-bank-modal");
+  if (!modalEl?.classList.contains("is-order-page") || !orderId) {
+    renderMyOrders(orderId, orderMode);
+    return;
+  }
+  const currentState = window.history.state && typeof window.history.state === "object"
+    ? window.history.state
+    : {};
+  try {
+    window.history.pushState({
+      ...currentState,
+      __goOrderPageToken: buyerOrderPageToken,
+      __goOrderPageMode: orderMode,
+      __goOrderPageOrderId: orderId
+    }, "", window.location.href);
+  } catch (error) {
+    console.warn("GO order detail history:", error?.name || error);
+  }
+  presentBuyerOrderPage(orderId, orderMode, false);
+}
+function buyerOrderSkeletonHtml(orderMode) {
+  const filters = orderMode === "history"
+    ? `<div class="go-order-skeleton-filters" aria-hidden="true"><span></span><span></span><span></span></div>`
+    : "";
+  const cards = Array.from({ length: 3 }, () => `<div class="go-order-list-card go-order-skeleton-card" aria-hidden="true">
+    <span class="go-order-list-thumb"></span>
+    <span class="go-order-list-copy">
+      <span class="go-order-skeleton-line is-code"></span>
+      <span class="go-order-skeleton-line is-title"></span>
+      <span class="go-order-skeleton-line is-items"></span>
+      <span class="go-order-list-bottom"><span class="go-order-skeleton-line is-price"></span><span class="go-order-skeleton-pill"></span></span>
+    </span>
+    <span class="go-order-list-chevron"></span>
+  </div>`).join("");
+  return `<div class="go-order-skeleton" role="status" aria-label="${orderMode === "history" ? "購入履歴" : "注文情報"}を読み込み中">${filters}${cards}</div>`;
+}
+function animateBuyerOrderContent() {
+  const contentBody = body();
+  if (!contentBody || !document.getElementById("go-bank-modal")?.classList.contains("is-order-page")) return;
+  contentBody.classList.remove("is-order-content-ready");
+  window.requestAnimationFrame(() => contentBody.classList.add("is-order-content-ready"));
 }
 function bindReceiptEmailControls() {
   body().querySelectorAll("[data-toggle-receipt]").forEach((button) => {
@@ -2176,8 +2310,19 @@ async function paintMyOrders(orders, orderId, orderMode, renderId, loadPrivateDe
       if (renderId !== buyerOrderRenderId) return;
       const shipmentGroup = buildShipmentGroups(orders).find((group) => group.orders.some((row) => row.id === order.id));
       const shippedOrder = shipmentGroup?.orders.slice().reverse().find((row) => row.status === "shipped" && row.trackingNumber);
+      body().removeAttribute("aria-busy");
       body().innerHTML = buyerOrderDetailHtml(order, refundBank, orderMode, shippedOrder || order);
-      document.getElementById("go-orders-list-back").onclick = () => renderMyOrders("", orderMode);
+      animateBuyerOrderContent();
+      document.getElementById("go-orders-list-back").onclick = () => {
+        const modalEl = document.getElementById("go-bank-modal");
+        if (modalEl?.classList.contains("is-order-page") &&
+            window.history.state?.__goOrderPageToken === buyerOrderPageToken &&
+            window.history.state?.__goOrderPageOrderId === order.id) {
+          window.history.back();
+        } else {
+          renderMyOrders("", orderMode);
+        }
+      };
       body().querySelectorAll("[data-report]").forEach((button) => {
         button.onclick = () => reportOrder(button.getAttribute("data-report"), button);
       });
@@ -2208,11 +2353,13 @@ async function paintMyOrders(orders, orderId, orderMode, renderId, loadPrivateDe
 }
 function showBuyerOrderLoadError(orderId, orderMode, hasCache) {
   const content = `<div class="go-order-load-error" role="alert">注文情報を読み込めませんでした。<button type="button" class="go-bank-textbtn" data-retry-go-orders>再試行</button></div>`;
+  body().removeAttribute("aria-busy");
   if (hasCache) {
     body().insertAdjacentHTML("afterbegin", content);
   } else {
     body().innerHTML = content;
   }
+  animateBuyerOrderContent();
   body().querySelector("[data-retry-go-orders]")?.addEventListener("click", () => {
     renderMyOrders(orderId, orderMode);
   });
@@ -2227,6 +2374,10 @@ async function renderMyOrders(orderId = "", orderMode = buyerOrderViewMode) {
   const cachedOrders = readBuyerOrderCache(ownerUid, orderMode);
   if (cachedOrders) {
     await paintMyOrders(cachedOrders, orderId, orderMode, renderId, false);
+  } else if (document.getElementById("go-bank-modal")?.classList.contains("is-order-page")) {
+    body().classList.remove("is-order-content-ready");
+    body().setAttribute("aria-busy", "true");
+    body().innerHTML = buyerOrderSkeletonHtml(orderMode);
   } else {
     body().innerHTML = `<p class="go-bank-muted">読み込み中…</p>`;
   }
@@ -2245,6 +2396,15 @@ function openOrderStatus(orderId = "") {
     window.openAuthChoiceModal?.() || window.login?.();
     return;
   }
+  const modalEl = document.getElementById("go-bank-modal");
+  if (modalEl?.classList.contains("is-order-page")) {
+    openBuyerOrderPage(orderId, "active");
+    return;
+  }
+  if (!modalEl?.classList.contains("is-open")) {
+    openBuyerOrderPage(orderId, "active");
+    return;
+  }
   modal(true);
   renderMyOrders(orderId, "active").catch((error) => {
     console.warn("go order status:", error?.code || error);
@@ -2257,6 +2417,15 @@ function openPurchaseHistory() {
     return;
   }
   orderHistoryFilter = "all";
+  const modalEl = document.getElementById("go-bank-modal");
+  if (modalEl?.classList.contains("is-order-page")) {
+    openBuyerOrderPage("", "history");
+    return;
+  }
+  if (!modalEl?.classList.contains("is-open")) {
+    openBuyerOrderPage("", "history");
+    return;
+  }
   modal(true);
   renderMyOrders("", "history").catch((error) => {
     console.warn("go order history:", error?.code || error);
@@ -2390,6 +2559,15 @@ async function openSheet(requestedCampaignId = CAMPAIGN_ID) {
   renderShop();
 }
 function closeSheet() {
+  const modalEl = document.getElementById("go-bank-modal");
+  if (modalEl?.classList.contains("is-order-page") && buyerOrderPageActive) {
+    if (buyerOrderPageToken && window.history.state?.__goOrderPageToken === buyerOrderPageToken) {
+      window.history.back();
+    } else {
+      leaveBuyerOrderPage();
+    }
+    return;
+  }
   closeLightbox();
   clearPendingPhotos();
   checkoutIds = null;
@@ -3864,6 +4042,17 @@ if (document.readyState === "loading") document.addEventListener("DOMContentLoad
 else subscribe();
 document.getElementById("go-bank-modal")?.addEventListener("click", (event) => {
   if (event.target.id === "go-bank-modal") closeSheet();
+});
+window.addEventListener("popstate", (event) => {
+  if (buyerOrderPageToken && event.state?.__goOrderPageToken === buyerOrderPageToken) {
+    presentBuyerOrderPage(
+      event.state?.__goOrderPageOrderId || "",
+      event.state?.__goOrderPageMode || buyerOrderPageMode,
+      false
+    );
+  } else if (buyerOrderPageActive) {
+    leaveBuyerOrderPage();
+  }
 });
 const goBody = document.getElementById("go-bank-body");
 function goAddButtonFrom(event) {

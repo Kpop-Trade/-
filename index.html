@@ -3823,7 +3823,7 @@ html.kp-ptr-pulling body {
 </style>
 <link rel="stylesheet" href="./css/light-pages.css?v=20261220-home-feed-empty-state">
 <link rel="stylesheet" href="./css/side-drawer.css?v=20261219-drawer-profile-close">
-<link rel="stylesheet" href="./css/go-bank.css?v=20261221-go-shop-modal-layout">
+<link rel="stylesheet" href="./css/go-bank.css?v=20261222-order-page-navigation">
 <link rel="stylesheet" href="./css/go-cart-page.css?v=20261221-cart-instant-cache">
 <link rel="stylesheet" href="./css/shop-page.css?v=20261220-ship-included">
 
@@ -5138,7 +5138,7 @@ html.kp-ptr-pulling body {
         <button type="button" id="go-orders-list-back" class="go-orders-list-back" hidden>‹ 一覧へ戻る</button>
         <h2 id="go-bank-title">公式 共同購入</h2>
         <div class="go-bank-head-actions">
-          <button type="button" onclick="window.closeGoBankSheet && window.closeGoBankSheet()" aria-label="閉じる">×</button>
+          <button type="button" id="go-bank-close" onclick="window.closeGoBankSheet && window.closeGoBankSheet()" aria-label="閉じる">×</button>
         </div>
       </header>
       <div id="go-bank-body" class="go-bank-body"></div>
@@ -5490,7 +5490,7 @@ html.kp-ptr-pulling body {
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
   <script type="module" src="./js/app-main.js?v=20261221-shop-campaign-id"></script>
   <script src="./js/x-in-app-browser.js?v=20261219-x-inapp"></script>
-  <script type="module" src="./js/go-bank.js?v=20261222-address-refresh"></script>
+  <script type="module" src="./js/go-bank.js?v=20261222-order-page-navigation"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261219-x-inapp"></script>
 
   <div id="xlogin-help-modal" class="hidden fixed inset-0 z-[10040] modal-backdrop items-end sm:items-center justify-center p-3" style="padding-top: max(12px, var(--app-safe-top, env(safe-area-inset-top, 0px))); padding-bottom: max(12px, var(--app-safe-bottom, env(safe-area-inset-bottom, 0px)));" onclick="if(event.target===this) closeGoogleLoginHelp()">
