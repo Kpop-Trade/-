@@ -372,6 +372,29 @@
 }
 .go-shop-loading-line.is-short { width: 62%; }
 @keyframes go-shop-loading-spin { to { transform: rotate(360deg); } }
+.go-shop-load-error {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 8px 0;
+  color: #475467;
+  font-size: 13px;
+}
+.go-shop-load-error p { margin: 0; }
+.go-shop-stock-check, .go-shop-stock-error {
+  margin: 8px 0;
+  color: #6b7280;
+  font-size: 12px;
+}
+.go-shop-stock-error { display: flex; align-items: center; gap: 10px; }
+.go-shop-stock-error .go-bank-textbtn {
+  width: auto;
+  height: auto;
+  padding: 4px 10px;
+  color: #475467;
+  font-size: 12px;
+  white-space: nowrap;
+}
 .go-order-load-error {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
