@@ -86,10 +86,36 @@ function accessStateEl() {
 function adminContentEl() {
   return appRoot()?.querySelector("#admin-content") || document.querySelector("#admin-content");
 }
+let accessWatchdog = 0;
 function clearAccessLoading() {
+  window.clearTimeout(accessWatchdog);
   const host = accessStateEl();
   if (host) host.hidden = true;
 }
+function showAccessFailure(message) {
+  window.clearTimeout(accessWatchdog);
+  const host = accessStateEl();
+  if (!host) return;
+  host.hidden = false;
+  host.className = "empty";
+  host.innerHTML = "";
+  const p = document.createElement("p");
+  p.textContent = message;
+  host.appendChild(p);
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "button button-outline";
+  btn.textContent = "再試行";
+  btn.style.marginTop = "12px";
+  btn.addEventListener("click", () => location.reload());
+  host.appendChild(btn);
+}
+accessWatchdog = window.setTimeout(() => {
+  const host = accessStateEl();
+  if (!host || host.hidden) return;
+  if (!String(host.textContent || "").includes("管理者権限を確認しています")) return;
+  showAccessFailure("管理者権限の確認がタイムアウトしました（10秒）。ネットワークまたはFirebaseの状態を確認してください。");
+}, 10000);
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[char]));
@@ -2064,22 +2090,36 @@ document.addEventListener("input", (event) => {
     input.setSelectionRange(input.value.length, input.value.length);
   }
 });
-if (!$("#admin-frame")) {
-  $("#refresh").addEventListener("click", () => window.refreshGoAdmin());
-  $("#notifBtn").addEventListener("click", openNotifications);
+try {
+  if (!$("#admin-frame")) {
+    $("#refresh")?.addEventListener("click", () => window.refreshGoAdmin());
+    $("#notifBtn")?.addEventListener("click", openNotifications);
+  }
+  $("#tracking-preview")?.addEventListener("click", makeTrackingPreview);
+  $("#tracking-save")?.addEventListener("click", saveTrackingMatches);
+} catch (error) {
+  console.error("GO admin control binding failed", error);
 }
-$("#tracking-preview").addEventListener("click", makeTrackingPreview);
-$("#tracking-save").addEventListener("click", saveTrackingMatches);
 
 onAuthStateChanged(auth, async (user) => {
   let authorized = false;
   try {
     if (!user || !ADMIN_UIDS.has(user.uid)) {
-      const app = appRoot() || document.querySelector("#app");
-      if (app) {
-        app.innerHTML = `<section class="panel">${user ? "管理者専用ページです。トップへ戻ります。" : "管理者認証が必要です。トップへ戻ります。"}</section>`;
+      const embedded = !!document.querySelector("#go-admin-shell #app");
+      if (embedded && window.__adminModuleReady) return;
+      showAccessFailure(user
+        ? "管理者専用ページです。このアカウントには管理者権限がありません。"
+        : "未ログインです。管理者としてログインしてから再度アクセスしてください。");
+      if (!user) {
+        const host = accessStateEl();
+        const link = document.createElement("a");
+        link.href = "./";
+        link.className = "button";
+        link.textContent = "ログインする";
+        link.style.marginTop = "12px";
+        link.style.display = "inline-block";
+        host?.appendChild(link);
       }
-      window.setTimeout(() => { (window.__adminLocationReplace || window.location.replace.bind(window.location))("./"); }, 900);
       return;
     }
     authorized = true;
@@ -2091,9 +2131,12 @@ onAuthStateChanged(auth, async (user) => {
     await loadData();
   } catch (error) {
     console.error("GO admin initial load failed", error);
-    showError(`管理情報を読み込めませんでした: ${error.message || "権限を確認してください"}`);
     authorized = false;
+    showAccessFailure("管理者権限の確認に失敗しました: " + (error?.message || "権限を確認してください"));
   } finally {
     if (authorized) clearAccessLoading();
   }
+}, (error) => {
+  console.error("GO admin auth state failed", error);
+  showAccessFailure("管理者権限の確認に失敗しました: " + (error?.message || String(error)));
 });
