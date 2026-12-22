@@ -6773,7 +6773,7 @@ exports.createOfficialGoOrder = onCall(async (request) => {
     if (shippingFee > 100000 || goodsTotal + shippingFee > 2000000) {
       throw new HttpsError("failed-precondition", "募集金額の上限を超えています");
     }
-    const paymentHours = Math.min(168, Math.max(1, Number(campaign.paymentDeadlineHours) || 48));
+    const paymentHours = Math.min(168, Math.max(1, Number(campaign.paymentDeadlineHours) || 24));
     const paymentDeadline = admin.firestore.Timestamp.fromMillis(Date.now() + paymentHours * 60 * 60 * 1000);
     const now = FV.serverTimestamp();
     const order = {

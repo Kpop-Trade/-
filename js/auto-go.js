@@ -845,6 +845,34 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
   
   // 運営ダッシュボード用 Auto-GO プール作成・一覧・削除パネル
+      window.renderAdminAutoGoMemberCaps = function(preserve = true) {
+        const container = document.getElementById("adm-ag-member-caps");
+        if (!container) return;
+        const previousValues = preserve
+          ? new Map(Array.from(container.querySelectorAll("[data-adm-ag-member-cap]"))
+            .map(input => [input.dataset.admAgMemberCap, input.value]))
+          : new Map();
+        const names = Array.from(new Set(
+          (document.getElementById("adm-ag-members")?.value || "")
+            .split(/[,、，\n\r]+/)
+            .map(name => name.trim())
+            .filter(Boolean)
+        ));
+        const defaultCap = document.getElementById("adm-ag-slot-cap")?.value || "3";
+        container.innerHTML = names.map(name => {
+          const safeName = escapeAutoGoHtml(name);
+          const value = previousValues.get(name) ?? defaultCap;
+          return `<label class="block text-[10px] font-bold text-gray-700">${safeName}
+            <input type="number" min="1" max="100" value="${escapeAutoGoHtml(value)}" data-adm-ag-member-cap="${safeName}" aria-label="${safeName}の初期募集数" class="mt-1 w-full liquid-glass-input rounded-xl p-2 text-xs text-gray-900">
+          </label>`;
+        }).join("");
+      };
+
+      window.applyAdminAutoGoBulkCap = function() {
+        const value = document.getElementById("adm-ag-slot-cap")?.value || "3";
+        document.querySelectorAll("[data-adm-ag-member-cap]").forEach(input => { input.value = value; });
+      };
+
       window.createAdminAutoGoPool = async function() {
         let btn = null;
         try {
@@ -906,7 +934,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             showToast("商品価格は0〜100000の数字で入力してください", "error");
             return;
           }
-          const slotCap = Number(document.getElementById("adm-ag-slot-cap")?.value);
+          const slotCapValue = document.getElementById("adm-ag-slot-cap")?.value;
+          const slotCap = slotCapValue === "" || slotCapValue == null ? 3 : Number(slotCapValue);
           if (!Number.isInteger(slotCap) || slotCap < 1 || slotCap > 100) {
             showToast("各枠の初期募集数は1〜100の整数で入力してください", "error");
             return;
@@ -954,13 +983,21 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
           }
 
           const initialCapPerMember = slotCap;
-          const minParticipants = initialCapPerMember * memberNames.length;
           const memberCounts = {};
           const memberCaps = {};
-          memberNames.forEach(member => {
+          const memberCapInputs = Array.from(document.querySelectorAll("[data-adm-ag-member-cap]"));
+          const memberCapValues = new Map(memberCapInputs.map(input => [input.dataset.admAgMemberCap, input.value]));
+          for (const member of memberNames) {
+            const rawCap = memberCapValues.get(member);
+            const memberCap = rawCap === "" || rawCap == null ? 3 : Number(rawCap);
+            if (!Number.isInteger(memberCap) || memberCap < 1 || memberCap > 100) {
+              showToast(`${member}の初期募集数は1〜100の整数で入力してください`, "error");
+              return;
+            }
             memberCounts[member] = 0;
-            memberCaps[member] = initialCapPerMember;
-          });
+            memberCaps[member] = memberCap;
+          }
+          const minParticipants = Object.values(memberCaps).reduce((sum, cap) => sum + cap, 0);
           const user = refs.auth?.currentUser || window.currentUser;
           if (!user?.uid) throw new Error("ログイン状態を確認できません");
 
@@ -1355,8 +1392,8 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             </label>
           </div>
           <div class="grid grid-cols-2 gap-2">
-            <label class="block text-[11px] font-bold text-gray-700">各枠の初期募集数
-              <input id="adm-ag-slot-cap" type="number" min="1" max="100" value="4" class="mt-1 w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
+            <label class="block text-[11px] font-bold text-gray-700">各枠の初期募集数（一括入力）
+              <input id="adm-ag-slot-cap" type="number" min="1" max="100" value="3" oninput="window.applyAdminAutoGoBulkCap()" class="mt-1 w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
             </label>
             <label class="block text-[11px] font-bold text-gray-700">全体の募集上限（0=なし）
               <input id="adm-ag-max-participants" type="number" min="0" max="1000" value="0" class="mt-1 w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
@@ -1398,8 +1435,9 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
 
           <div>
                   <label class="block text-[11px] font-bold text-gray-700 mb-1">メンバー・グッズ種類別の枠名（カンマ・読点・改行区切り）</label>
-                  <textarea id="adm-ag-members" rows="2" placeholder="例：ユナ, A Ver., B Ver., アクスタ, 缶バッジ" class="w-full liquid-glass-input px-3 py-2 text-xs">ユナ, ミンジュ, モカ, ウォンヒ, イロハ</textarea>
-                  <p class="text-[10px] text-gray-400 mt-0.5">※ メンバー名のほか、〇〇Ver.・賞名・グッズ種類など自由な枠名を登録できます。各枠の募集数は上の初期募集数で設定します。</p>
+                  <textarea id="adm-ag-members" rows="2" placeholder="例：ユナ, A Ver., B Ver., アクスタ, 缶バッジ" oninput="window.renderAdminAutoGoMemberCaps()" class="w-full liquid-glass-input px-3 py-2 text-xs">ユナ, ミンジュ, モカ, ウォンヒ, イロハ</textarea>
+                  <p class="text-[10px] text-gray-400 mt-0.5">※ メンバー名のほか、〇〇Ver.・賞名・グッズ種類など自由な枠名を登録できます。枠数は一括設定後にメンバー別に調整できます。</p>
+                  <div id="adm-ag-member-caps" class="mt-2 grid grid-cols-2 gap-2"></div>
                 </div>
                 <div>
                   <label class="block text-[11px] font-bold text-gray-700 mb-1">募集終了日時（締め切り）</label>
@@ -1417,6 +1455,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         </div>
       </div>
     `;
+    window.renderAdminAutoGoMemberCaps(false);
   };
 
   window.deleteAdminAutoGoPool = async function(poolId) {
