@@ -6693,6 +6693,7 @@ exports.createOfficialGoOrder = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "入力内容を確認してください");
   }
   const campaignRef = db.doc(`goCampaigns/${campaignId}`);
+  const bankRef = db.doc(`goCampaigns/${campaignId}/private/bank`);
   const orderRef = db.collection("goOrders").doc();
   const orderCode = "GO-" + Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[randomInt(32)]).join("");
   const result = await db.runTransaction(async (transaction) => {
@@ -6709,6 +6710,8 @@ exports.createOfficialGoOrder = onCall(async (request) => {
         recruitmentStatus === "受付前" ? "募集開始前のため申込できません" : "現在は申込受付を終了しています"
       );
     }
+    const bankSnap = await transaction.get(bankRef);
+    const bankAccount = goBankPayload(bankSnap.exists ? bankSnap.data() : null);
     const members = goOfferedMembers(campaign);
     const membersById = new Map(members.map((member) => [member.id, member]));
     const requestedItems = request.data?.items;
@@ -6777,8 +6780,22 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       phone: shipping.phone.trim(),
       updatedAt: now
     });
+    if (bankAccount.accountNumber) {
+      transaction.create(orderRef.collection("private").doc("bank"), {
+        ...bankAccount,
+        sourceCampaignId: campaignId,
+        copiedAt: now
+      });
+    }
     writeGoInventory(transaction, inventory, nextCounts, campaignId);
-    return { id: orderRef.id, orderCode, deadlineAtMs: paymentDeadline.toMillis(), totalAmount: order.totalAmount, shippingFee };
+    return {
+      id: orderRef.id,
+      orderCode,
+      deadlineAtMs: paymentDeadline.toMillis(),
+      totalAmount: order.totalAmount,
+      shippingFee,
+      bankAccount
+    };
   });
   return result;
 });

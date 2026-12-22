@@ -200,6 +200,24 @@
   font-size: 12px;
   font-weight: 700;
 }
+.go-bank-payment-card {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid rgba(0, 0, 0, .08);
+  border-radius: 14px;
+  background: #fff;
+  color: #172033;
+}
+.go-bank-payment-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 10px;
+}
+.go-bank-payment-summary > span { color: #667085; font-size: 12px; }
+.go-bank-payment-summary > strong { font-size: 17px; }
+.go-bank-payment-summary > button { grid-column: 2; grid-row: 1 / 3; }
+.go-bank-payment-card > p { margin: 8px 0; color: #667085; font-size: 12px; }
 .go-bank-card { border-color: #e5e7eb; background: #f9fafb; color: #111827; margin-top: 10px; }
 .go-bank-label { display: block; margin: 12px 0 4px; font-size: 12px; font-weight: 800; color: #111827; }
 .go-bank-body input, .go-bank-body textarea, .go-bank-body select {
