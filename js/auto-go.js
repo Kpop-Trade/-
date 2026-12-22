@@ -801,6 +801,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         members,
         memberCaps,
         memberCounts,
+        autoReplenish: true,
         minParticipants: minP,
         minThreshold: minP,
         targetParticipants,
@@ -812,7 +813,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
         createdAt: serverTimestamp()
       });
       const optimisticPool = {
-        id: newId, title, description: desc, purchaseUrl, members, memberCaps, memberCounts,
+        id: newId, title, description: desc, purchaseUrl, members, memberCaps, memberCounts, autoReplenish: true,
         minParticipants: minP, minThreshold: minP, targetParticipants, totalCount: 0,
         status: "recruiting", isTest: false, entryLocked: false, createdBy: user.uid,
         createdAt: { seconds: Math.floor(Date.now() / 1000) }
@@ -981,6 +982,7 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
             members: memberNames,
             memberCounts,
             memberCaps,
+            autoReplenish: document.getElementById("adm-ag-auto-replenish")?.checked !== false,
             minParticipants,
             minThreshold,
             minCompletedTrades,
@@ -1276,6 +1278,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
               </div>
               <p class="text-[11px] text-gray-600 line-clamp-2">${escapeAutoGoHtml(p.description || "")}</p>
               <div class="text-[10px] font-bold text-purple-700 bg-purple-50/80 px-2.5 py-1.5 rounded-xl">${escapeAutoGoHtml(breakdown)}</div>
+              <label class="flex items-center gap-2 rounded-xl border border-purple-100 bg-purple-50/70 px-3 py-2 text-[10px] font-bold text-purple-900">
+                <input type="checkbox" data-pool-id="${escapeAutoGoHtml(p.id)}" ${p.autoReplenish !== false ? "checked" : ""} onchange="window.updateAdminAutoGoAutoReplenish(this.getAttribute('data-pool-id'), this)" class="h-4 w-4 accent-purple-600">
+                枠が埋まったら自動で1枠追加する
+              </label>
               ${agMatchDiagram(p)}
               <div class="rounded-xl border border-gray-100 px-2.5 py-1.5">
                 <p class="text-[10px] font-bold text-gray-600">参加者 ${p.entries?.length || 0}人</p>
@@ -1356,6 +1362,10 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
               <input id="adm-ag-max-participants" type="number" min="0" max="1000" value="0" class="mt-1 w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
             </label>
           </div>
+          <label class="flex items-center gap-2 rounded-xl border border-purple-100 bg-purple-50/70 px-3 py-2 text-[11px] font-bold text-purple-900">
+            <input id="adm-ag-auto-replenish" type="checkbox" checked class="h-4 w-4 accent-purple-600">
+            枠が埋まったら自動で1枠追加する
+          </label>
           <div class="grid grid-cols-2 gap-2">
             <label class="block text-[11px] font-bold text-gray-700">1人あたり購入上限枠数（0=なし）
               <input id="adm-ag-max-per-user" type="number" min="0" max="50" value="0" class="mt-1 w-full liquid-glass-input rounded-xl p-2.5 text-xs text-gray-900">
@@ -1531,6 +1541,38 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       console.error(error);
       const message = error && error.message ? error.message : "失敗しました";
       if (typeof showToast === "function") showToast("募集期間の更新に失敗しました: " + message, "error");
+    }
+  };
+  window.updateAdminAutoGoAutoReplenish = async function(poolId, checkbox) {
+    const previousValue = allPools.find((pool) => pool?.id === poolId)?.autoReplenish !== false;
+    if (typeof window.__isAutoGoAdmin !== "function" || window.__isAutoGoAdmin() !== true) {
+      if (typeof showToast === "function") showToast("管理者だけが設定を変更できます", "error");
+      if (checkbox) checkbox.checked = previousValue;
+      return;
+    }
+    const refs = window.__autoGoRefs || {};
+    if (!refs.db || typeof refs.doc !== "function" || typeof refs.updateDoc !== "function") {
+      if (typeof showToast === "function") showToast("設定更新の準備中です。数秒後にもう一度お試しください", "error");
+      if (checkbox) checkbox.checked = previousValue;
+      return;
+    }
+    const enabled = checkbox.checked === true;
+    checkbox.disabled = true;
+    try {
+      await refs.updateDoc(refs.doc(refs.db, "auto_go_pools", poolId), { autoReplenish: enabled });
+      allPools.forEach((pool) => {
+        if (pool?.id === poolId) pool.autoReplenish = enabled;
+      });
+      if (currentPoolData?.id === poolId) currentPoolData.autoReplenish = enabled;
+      try { persistAutoGoCache(); renderAutoGoUI(); } catch (_) {}
+      if (typeof showToast === "function") showToast(enabled ? "自動補充をONにしました" : "自動補充をOFFにしました", "success");
+      await window.renderAdminAutoGoPanel();
+    } catch (error) {
+      console.error("Auto-GO auto-replenish setting update failed:", error);
+      if (checkbox) checkbox.checked = previousValue;
+      if (typeof showToast === "function") showToast("自動補充設定を更新できませんでした: " + (error?.message || "エラー"), "error");
+    } finally {
+      if (checkbox.isConnected) checkbox.disabled = false;
     }
   };
   window.__selectAutoGoPool = function(poolId) {
@@ -2881,14 +2923,16 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     if (!grid) return;
     const caps = currentPoolData.memberCaps || {};
     const counts = currentPoolData.memberCounts || {};
+    const autoReplenish = currentPoolData.autoReplenish !== false;
     const termsAgreed = document.getElementById("autog-terms-checkbox")?.checked === true;
     const unitPrice = autoGoUnitPrice(currentPoolData);
     const priceHint = unitPrice > 0
       ? `成立後に各自購入 · 目安 ¥${unitPrice.toLocaleString("ja-JP")}`
       : "成立後に各自でショップ購入";
     grid.innerHTML = getActiveMembers().map(m => {
-      const cap = caps[m] ?? Math.max(1, Math.ceil((currentPoolData.targetParticipants || 20) / Math.max(1, getActiveMembers().length)));
+      const storedCap = caps[m] ?? Math.max(1, Math.ceil((currentPoolData.targetParticipants || 20) / Math.max(1, getActiveMembers().length)));
       const cnt = counts[m] ?? 0;
+      const cap = autoReplenish && storedCap > 0 && cnt >= storedCap ? cnt + 1 : storedCap;
       const rem = Math.max(0, cap - cnt);
       const isFull = rem === 0;
       const unavailable = isFull || recruitmentClosed || entryLocked || userAtEntryLimit || (isTestPool && !isAdminViewer);
@@ -3418,13 +3462,14 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       const reservationId = window.crypto?.randomUUID
         ? window.crypto.randomUUID()
         : `${Date.now()}_${Math.random().toString(36).slice(2)}`;
-      await refs.reserveAutoGoEntry({
+      const reserveResult = await refs.reserveAutoGoEntry({
         poolId: activePoolId,
         wantedMember: memberName,
         consent: true,
         agreedAddressDisclosure,
         reservationId
       });
+      const allocation = reserveResult?.data || {};
       const optimisticEntry = {
         id: reservationId, poolId: activePoolId, uid: user.uid,
         wantedMember: memberName, status: "reserved",
@@ -3439,15 +3484,22 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       currentPrimaryEntry = optimisticEntry;
       currentEntryData = optimisticEntry;
       if (currentPoolData) {
-        currentPoolData.totalCount = (Number(currentPoolData.totalCount) || 0) + 1;
-        const counts = Object.assign({}, currentPoolData.memberCounts || {});
-        counts[memberName] = (Number(counts[memberName]) || 0) + 1;
-        currentPoolData.memberCounts = counts;
+        currentPoolData.totalCount = Number(allocation.totalCount ?? ((Number(currentPoolData.totalCount) || 0) + 1));
+        currentPoolData.memberCounts = allocation.memberCounts || {
+          ...(currentPoolData.memberCounts || {}),
+          [memberName]: (Number(currentPoolData.memberCounts?.[memberName]) || 0) + 1
+        };
+        if (allocation.memberCaps) currentPoolData.memberCaps = allocation.memberCaps;
+        if (Number.isFinite(Number(allocation.targetParticipants))) {
+          currentPoolData.targetParticipants = Number(allocation.targetParticipants);
+        }
       }
       allPools.forEach(function (pool) {
         if (pool && pool.id === activePoolId && currentPoolData) {
           pool.totalCount = currentPoolData.totalCount;
           pool.memberCounts = currentPoolData.memberCounts;
+          pool.memberCaps = currentPoolData.memberCaps;
+          pool.targetParticipants = currentPoolData.targetParticipants;
         }
       });
       userCampaignEntries = (userCampaignEntries || []).concat([optimisticEntry]);
