@@ -130,10 +130,30 @@ function campaignStatusNotice(status = campaignStatus()) {
       ? "現在は受付を終了しています。"
       : "お申し込みを受け付けています。";
 }
+function enabledShopPaymentNames() {
+  const names = [];
+  if (paymentSettings.bankTransferEnabled !== false) names.push("銀行振込");
+  if (paymentSettings.paypayEnabled === true) names.push("PayPay");
+  return names;
+}
+function shopPaymentMethodLine() {
+  if (!paymentSettingsLoaded) return "支払い方法：確認中";
+  if (paymentSettingsError) return "支払い方法：準備中";
+  const names = enabledShopPaymentNames();
+  return names.length ? `支払い方法：${names.join(" / ")}` : "支払い方法：準備中";
+}
+function campaignPaymentCapabilityLabel() {
+  if (!paymentSettingsLoaded) return "決済方法を確認中";
+  if (paymentSettingsError) return "決済準備中";
+  const names = enabledShopPaymentNames();
+  if (!names.length) return "決済準備中";
+  return names.length === 1 ? `${names[0]}対応` : `${names.join("・")}対応`;
+}
 function campaignBannerText() {
   const status = campaignStatus();
-  const notice = String(campaign?.notice || "【公式】共同購入 受付中（銀行振込・PayPay対応）")
-    .replace(/銀行振込限定/g, "銀行振込・PayPay対応");
+  const capability = campaignPaymentCapabilityLabel();
+  const notice = String(campaign?.notice || `【公式】共同購入 受付中（${capability}）`)
+    .replace(/（(?:銀行振込・PayPay対応|PayPay・銀行振込対応|銀行振込限定|銀行振込対応|PayPay対応|決済準備中|決済方法を確認中)）/g, `（${capability}）`);
   return /受付前|受付中|受付終了/.test(notice)
     ? notice.replace(/受付前|受付中|受付終了/g, status)
     : `${notice} / ${status}`;
@@ -1285,7 +1305,7 @@ function renderShop() {
   const scrollTop = body()?.scrollTop || 0;
   body().innerHTML = `
     ${galleryHtml(campaignPhotos())}
-    <p class="go-bank-payment-method">支払い方法:銀行振込</p>
+    <p class="go-bank-payment-method">${esc(shopPaymentMethodLine())}</p>
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
     <div class="go-shop-list">
       ${members.map((m) => {
@@ -3377,12 +3397,15 @@ function watchPaymentSettings() {
     paymentSettingsError = "";
     refreshCheckoutPaymentOptions();
     refreshOpenCartView();
+    applyBanner();
   }, (error) => {
     console.error("go payment settings subscription failed", error);
     paymentSettings = { ...DEFAULT_PAYMENT_SETTINGS, bankTransferEnabled: false, paypayEnabled: false };
     paymentSettingsLoaded = true;
     paymentSettingsError = String(error?.message || "決済設定を取得できませんでした");
     refreshCheckoutPaymentOptions();
+    refreshOpenCartView();
+    applyBanner();
   });
 }
 
