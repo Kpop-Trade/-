@@ -9,7 +9,7 @@ import { chunkClickPostRecipients, clickPostCsvText, encodeWindows31J, prepareCl
 import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHistoryCsv, parseClickPostHistoryText } from "./clickpost-tracking.mjs?v=20261220-go-admin";
 import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded, sameShipmentBuyer } from "./go-shipment-groups.mjs?v=20261221-shipment-exclusions1";
 import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-management";
-import { DEFAULT_GO_ROUND_BUNDLE_RULE, goRoundBundleRule } from "./go-round-bundle.mjs?v=20261223-round-bundle";
+import { DEFAULT_GO_ROUND_BUNDLE_RULE, goRoundBundleRule } from "./go-round-bundle.mjs?v=20261223-go-round-sold-count";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBB1_QTcXpF0Ap72tDaf5_CCUtNBwSlXCs",

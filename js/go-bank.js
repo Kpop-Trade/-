@@ -8,7 +8,7 @@ import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHist
 import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from "./go-shipment-groups.mjs?v=20261220-manual-shipment-groups";
 import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-members";
 import { isCampaignMemberSelected } from "./go-campaign-members.mjs?v=20261220-campaign-members";
-import { goRoundBundleRequirements, goRoundBundleRule } from "./go-round-bundle.mjs?v=20261223-round-bundle";
+import { goRoundBundleRequirements, goRoundBundleRule } from "./go-round-bundle.mjs?v=20261223-go-round-sold-count";
 
 const CAMPAIGN_ID = "official";
 const STATUS_LABEL = {
@@ -400,7 +400,8 @@ function hasRoundInventory() {
     && offeredMembers().every((member) => Number.isSafeInteger(counts[member.id]) && counts[member.id] >= 0);
 }
 function bundleRequirements(items) {
-  return goRoundBundleRequirements(campaign, offeredMembers(), roundState().counts, items);
+  const soldCounts = roundState().counts;
+  return goRoundBundleRequirements(campaign, offeredMembers(), soldCounts, items);
 }
 function bundleRequirementForMember(member) {
   return bundleRequirements([{ memberId: String(member.id) }])[0] || null;

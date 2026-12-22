@@ -21,4 +21,34 @@ function goCurrentRound(counts, members, initialSlotsPerMember = DEFAULT_INITIAL
   };
 }
 
-module.exports = { DEFAULT_INITIAL_SLOTS_PER_MEMBER, goCurrentRound };
+function goRoundUnavailableMemberIds(soldCounts, items, round) {
+  return (Array.isArray(items) ? items : [])
+    .map((item) => String(item?.memberId || ""))
+    .filter((memberId) => memberId && (Number(soldCounts[memberId]) || 0) >= round);
+}
+
+function goRoundActiveStatusDelta(wasActive, willBeActive) {
+  if (wasActive === willBeActive) return 0;
+  return willBeActive ? 1 : -1;
+}
+
+function applyGoRoundOrderInventoryDelta(soldCounts, items, delta) {
+  const nextCounts = { ...soldCounts };
+  const direction = Math.sign(Number(delta));
+  if (!direction) return nextCounts;
+  (Array.isArray(items) ? items : []).forEach((item) => {
+    const memberId = String(item?.memberId || "");
+    if (!memberId || !(memberId in nextCounts)) return;
+    const quantity = Math.max(0, Math.floor(Number(item?.qty) || 0));
+    nextCounts[memberId] = Math.max(0, nextCounts[memberId] + direction * quantity);
+  });
+  return nextCounts;
+}
+
+module.exports = {
+  DEFAULT_INITIAL_SLOTS_PER_MEMBER,
+  applyGoRoundOrderInventoryDelta,
+  goCurrentRound,
+  goRoundActiveStatusDelta,
+  goRoundUnavailableMemberIds
+};

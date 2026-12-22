@@ -5,7 +5,7 @@ function normalizeGoMemberName(value) {
     .replace(/ウォニ/g, "ウォンヒ");
 }
 
-function goRoundBundleViolations(campaign, members, counts, items) {
+function goRoundBundleViolations(campaign, members, soldCounts, items) {
   const saved = campaign?.roundBundleRule;
   if (saved?.enabled === false) return [];
   const targetMembers = Array.isArray(saved?.targetMembers)
@@ -22,7 +22,7 @@ function goRoundBundleViolations(campaign, members, counts, items) {
 
   return members
     .filter((member) => targetNames.has(normalizeGoMemberName(member.name))
-      && (Number(counts?.[member.id]) || 0) >= 2
+      && (Number(soldCounts?.[member.id]) || 0) >= 2
       && selectedIds.has(String(member.id)))
     .filter(() => !partners.some((partner) => selectedIds.has(String(partner.id))))
     .map((target) => ({

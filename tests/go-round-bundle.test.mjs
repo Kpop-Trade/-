@@ -23,13 +23,19 @@ test("legacy campaigns default to enabled Wonhee/Iroha partner rules", () => {
   assert.equal(normalizeGoMemberName("イ ロ ハ"), "イロハ");
 });
 
-test("only target purchases from the third slot require at least one configured partner", () => {
-  assert.deepEqual(goRoundBundleRequirements({}, members, { wonhee: 1 }, [
+test("only target purchases with two prior sold/reserved slots require a partner", () => {
+  const soldCounts = { wonhee: 1 };
+  assert.deepEqual(goRoundBundleRequirements({}, members, soldCounts, [
     { memberId: "wonhee" }
   ]), []);
-  assert.equal(goRoundBundleRequirements({}, members, { wonhee: 2 }, [
+  soldCounts.wonhee = 2;
+  assert.equal(goRoundBundleRequirements({}, members, soldCounts, [
     { memberId: "wonhee" }
   ])[0].targetName, "ウォンヒ");
+  soldCounts.wonhee = 4;
+  assert.equal(goRoundBundleRequirements({}, members, soldCounts, [
+    { memberId: "wonhee" }
+  ]).length, 1);
   assert.deepEqual(goRoundBundleRequirements({}, members, { iroha: 2 }, [
     { memberId: "iroha" },
     { memberId: "minju" }

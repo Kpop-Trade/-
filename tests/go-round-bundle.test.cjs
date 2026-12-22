@@ -9,16 +9,22 @@ const members = [
   { id: "minju", name: "ミンジュ" }
 ];
 
-test("server rule defaults protect legacy campaigns starting from the third slot", () => {
+test("server rule uses sold/reserved counts and starts at the third purchase", () => {
+  const soldCounts = { wonhee: 1 };
   assert.deepEqual(goRoundBundleViolations({}, members, { wonhee: 1 }, [
     { memberId: "wonhee" }
   ]), []);
-  assert.deepEqual(goRoundBundleViolations({}, members, { wonhee: 2 }, [
+  soldCounts.wonhee += 1;
+  assert.deepEqual(goRoundBundleViolations({}, members, soldCounts, [
     { memberId: "wonhee" }
   ]), [{
     targetName: "ウォニ",
     partnerNames: ["ユナ", "ミンジュ"]
   }]);
+  soldCounts.wonhee += 1;
+  assert.equal(goRoundBundleViolations({}, members, soldCounts, [
+    { memberId: "wonhee" }
+  ]).length, 1);
 });
 
 test("either configured partner satisfies the server rule and explicit off disables it", () => {

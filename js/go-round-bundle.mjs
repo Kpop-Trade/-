@@ -24,7 +24,7 @@ export function goRoundBundleRule(campaign) {
   };
 }
 
-export function goRoundBundleRequirements(campaign, members, counts, items) {
+export function goRoundBundleRequirements(campaign, members, soldCounts, items) {
   const rule = goRoundBundleRule(campaign);
   if (!rule.enabled) return [];
 
@@ -39,7 +39,7 @@ export function goRoundBundleRequirements(campaign, members, counts, items) {
 
   return members
     .filter((member) => targets.has(normalizeGoMemberName(member.name || member.memberName))
-      && (Number(counts?.[member.id]) || 0) >= 2
+      && (Number(soldCounts?.[member.id]) || 0) >= 2
       && selectedIds.has(String(member.id)))
     .map((member) => ({
       targetName: String(member.name || member.memberName),

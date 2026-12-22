@@ -9,7 +9,13 @@ const { randomUUID, randomInt, createHash } = require("crypto");
 const { buildGoShippingEmail } = require("./go-shipping-email");
 const { allocateAutoGoMember } = require("./auto-go-member-allocation");
 const { goRoundBundleViolations } = require("./go-round-bundle");
-const { DEFAULT_INITIAL_SLOTS_PER_MEMBER, goCurrentRound } = require("./go-round-inventory");
+const {
+  DEFAULT_INITIAL_SLOTS_PER_MEMBER,
+  applyGoRoundOrderInventoryDelta,
+  goCurrentRound,
+  goRoundActiveStatusDelta,
+  goRoundUnavailableMemberIds
+} = require("./go-round-inventory");
 // Admin SDK の Storage は GCS 実バケット名（通常 *.appspot.com）を使う
 admin.initializeApp({
   storageBucket: "illit-7ecd4.appspot.com"
@@ -6762,7 +6768,8 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       members,
       campaign.initialSlotsPerMember ?? DEFAULT_INITIAL_SLOTS_PER_MEMBER
     );
-    const bundleIssues = goRoundBundleViolations(campaign, members, inventory.counts, items);
+    const soldCounts = inventory.counts;
+    const bundleIssues = goRoundBundleViolations(campaign, members, soldCounts, items);
     if (bundleIssues.length) {
       const issue = bundleIssues[0];
       throw new HttpsError(
@@ -6770,10 +6777,8 @@ exports.createOfficialGoOrder = onCall(async (request) => {
         `${issue.targetName}は3枠目以降のため、${issue.partnerNames.join(" または ")}との同時購入が必要です。`
       );
     }
-    for (const item of items) {
-      if (inventory.counts[item.memberId] >= status.round) {
-        throw new HttpsError("failed-precondition", "このメンバーの枠は現在満員です。全メンバー分が埋まると次の枠が開放されます。");
-      }
+    if (goRoundUnavailableMemberIds(soldCounts, items, status.round).length) {
+      throw new HttpsError("failed-precondition", "このメンバーの枠は現在満員です。全メンバー分が埋まると次の枠が開放されます。");
     }
     const itemCount = items.reduce((sum, item) => sum + item.qty, 0);
     const shippingFee = goShippingFeeForItemCount(itemCount);
@@ -6809,8 +6814,7 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       if (paypaySenderName) order.paypaySenderName = paypaySenderName;
       if (paypayLink || paypaySenderName) order.paymentReportedAt = now;
     }
-    const nextCounts = { ...inventory.counts };
-    items.forEach((item) => { nextCounts[item.memberId] += 1; });
+    const nextCounts = applyGoRoundOrderInventoryDelta(inventory.counts, items, 1);
     transaction.create(orderRef, order);
     transaction.create(orderRef.collection("private").doc("shipping"), {
       name: shipping.name.trim(),
@@ -6962,13 +6966,12 @@ exports.updateOfficialGoOrderStatus = onCall(async (request) => {
       }
       const oldActive = GO_ROUND_ACTIVE_STATUSES.has(order.status);
       const newActive = GO_ROUND_ACTIVE_STATUSES.has(nextStatus);
-      const nextCounts = { ...inventory.counts };
-      if (oldActive !== newActive) {
-        Object.entries(goOrderQuantityByMember(order)).forEach(([memberId, qty]) => {
-          if (!(memberId in nextCounts)) return;
-          nextCounts[memberId] = Math.max(0, nextCounts[memberId] + (newActive ? qty : -qty));
-        });
-      }
+      const inventoryDelta = goRoundActiveStatusDelta(oldActive, newActive);
+      const nextCounts = applyGoRoundOrderInventoryDelta(
+        inventory.counts,
+        order.items,
+        inventoryDelta
+      );
       const patch = { status: nextStatus, updatedAt: FV.serverTimestamp() };
       if (["confirmed", "paid"].includes(nextStatus) && !["confirmed", "paid"].includes(order.status)) {
         patch.confirmedAt = FV.serverTimestamp();
@@ -7033,10 +7036,11 @@ exports.expireOfficialGoOrders = onSchedule("every 5 minutes", async () => {
       if (!campaignSnap.exists || !goCampaignIsOfficial(campaignId, campaignSnap.data())) return;
       const members = goOfferedMembers(campaignSnap.data());
       const inventory = await readGoInventory(transaction, campaignId, members.map((member) => member.id));
-      const nextCounts = { ...inventory.counts };
-      Object.entries(goOrderQuantityByMember(order)).forEach(([memberId, qty]) => {
-        if (memberId in nextCounts) nextCounts[memberId] = Math.max(0, nextCounts[memberId] - qty);
-      });
+      const nextCounts = applyGoRoundOrderInventoryDelta(
+        inventory.counts,
+        order.items,
+        goRoundActiveStatusDelta(true, false)
+      );
       transaction.update(orderDoc.ref, { status: "expired", updatedAt: FV.serverTimestamp() });
       writeGoInventory(transaction, inventory, nextCounts, campaignId);
     });
