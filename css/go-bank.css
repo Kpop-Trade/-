@@ -918,6 +918,90 @@ body.is-dark-nav #go-bank-modal .go-bank-body select {
 #go-bank-modal.is-orders .go-bank-head h2,
 #go-bank-modal.is-orders .go-bank-label { color: #172033; }
 #go-bank-modal.is-orders .go-bank-body { color: #172033; }
+#go-bank-modal.is-open.is-order-page {
+  overflow: hidden;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  background: #fff !important;
+}
+#go-bank-modal.is-order-page .go-bank-sheet {
+  width: 100%;
+  height: 100%;
+  max-height: 100vh;
+  max-height: 100dvh;
+  min-height: 100vh;
+  min-height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  will-change: transform, opacity;
+  transition: transform 240ms cubic-bezier(.22, 1, .36, 1), opacity 240ms cubic-bezier(.22, 1, .36, 1);
+}
+#go-bank-modal.is-order-page.is-order-entering .go-bank-sheet,
+#go-bank-modal.is-order-page.is-order-exiting .go-bank-sheet {
+  transform: translate3d(100%, 0, 0);
+  opacity: .94;
+}
+#go-bank-modal.is-order-page .go-bank-head {
+  padding-top: calc(14px + env(safe-area-inset-top, 0px));
+}
+#go-bank-modal.is-order-page .go-bank-body {
+  padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+  background: #f5f6f8;
+}
+#go-bank-modal.is-order-page .go-bank-head-actions button {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  font-size: 19px;
+}
+#go-bank-modal.is-order-page .go-order-skeleton {
+  animation: go-order-content-in 180ms ease-out both;
+}
+#go-bank-modal.is-order-page .go-bank-body.is-order-content-ready > :not(.go-order-skeleton) {
+  animation: go-order-content-in 180ms ease-out both;
+}
+#go-bank-modal.is-orders .go-order-skeleton-card {
+  min-height: 90px;
+  pointer-events: none;
+}
+#go-bank-modal.is-orders .go-order-skeleton-card .go-order-list-thumb,
+#go-bank-modal.is-orders .go-order-skeleton-line,
+#go-bank-modal.is-orders .go-order-skeleton-pill,
+#go-bank-modal.is-orders .go-order-skeleton-filters span {
+  display: block;
+  border: 0;
+  background: linear-gradient(100deg, #edf0f3 20%, #f8f9fa 40%, #edf0f3 60%);
+  background-size: 220% 100%;
+  animation: go-order-shimmer 1.25s ease-in-out infinite;
+}
+#go-bank-modal.is-orders .go-order-skeleton-card .go-order-list-thumb { border-radius: 10px; }
+#go-bank-modal.is-orders .go-order-skeleton-line { height: 10px; border-radius: 6px; }
+#go-bank-modal.is-orders .go-order-skeleton-line.is-code { width: 48%; height: 12px; }
+#go-bank-modal.is-orders .go-order-skeleton-line.is-title { width: 78%; }
+#go-bank-modal.is-orders .go-order-skeleton-line.is-items { width: 92%; }
+#go-bank-modal.is-orders .go-order-skeleton-line.is-price { width: 66px; height: 14px; }
+#go-bank-modal.is-orders .go-order-skeleton-pill { width: 56px; height: 20px; border-radius: 999px; }
+#go-bank-modal.is-orders .go-order-skeleton-filters { display: flex; gap: 7px; margin: 0 0 12px; }
+#go-bank-modal.is-orders .go-order-skeleton-filters span { width: 70px; height: 34px; border-radius: 999px; }
+#go-bank-modal.is-orders .go-order-skeleton-filters span:nth-child(2) { width: 54px; }
+#go-bank-modal.is-orders .go-order-skeleton-filters span:nth-child(3) { width: 112px; }
+@keyframes go-order-shimmer {
+  to { background-position: -220% 0; }
+}
+@keyframes go-order-content-in {
+  from { opacity: .7; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #go-bank-modal.is-order-page .go-bank-sheet { transition-duration: 1ms; }
+  #go-bank-modal.is-orders .go-order-skeleton-card .go-order-list-thumb,
+  #go-bank-modal.is-orders .go-order-skeleton-line,
+  #go-bank-modal.is-orders .go-order-skeleton-pill,
+  #go-bank-modal.is-orders .go-order-skeleton-filters span { animation: none; }
+}
 #go-bank-modal.is-orders .go-bank-body input,
 #go-bank-modal.is-orders .go-bank-body textarea,
 #go-bank-modal.is-orders .go-bank-body select {
