@@ -9,9 +9,9 @@
   <meta name="apple-mobile-web-app-title" content="管理コンソール">
   <link rel="manifest" href="./admin.webmanifest">
   <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-  <link rel="stylesheet" href="./css/go-admin.css?v=20261221-campaign-image-upload1">
-  <link rel="stylesheet" href="./css/admin.css?v=20261220-mobile-admin">
-  <link rel="stylesheet" href="./css/proxy-service.css?v=20261221-proxy1">
+  <link rel="stylesheet" href="./css/go-admin.css?v=20261223-admin-auth-timeout">
+  <link rel="stylesheet" href="./css/admin.css?v=20261223-admin-auth-timeout">
+  <link rel="stylesheet" href="./css/proxy-service.css?v=20261223-admin-auth-timeout">
   <title>MyBias 管理コンソール</title>
 </head>
 <body>
@@ -40,9 +40,28 @@
       <p id="frame-status" class="frame-status" role="status" aria-live="polite"></p>
     </section>
   </main>
-  <script src="./js/proxy/proxy-service-config.js?v=20261221-dbg1"></script>
-  <script src="./js/proxy/proxy-admin.js?v=20261221-dbg1"></script>
-  <script type="module" src="./js/admin.js?v=20261221-campaign-image-upload2"></script>
+  <script src="./js/proxy/proxy-service-config.js?v=20261223-admin-auth-timeout"></script>
+  <script src="./js/proxy/proxy-admin.js?v=20261223-admin-auth-timeout"></script>
+  <script>
+    window.__adminAuthWatchdog = window.setTimeout(function () {
+      if (window.__adminModuleReady) return;
+      var el = document.getElementById("access-state");
+      if (!el || el.hidden) return;
+      el.hidden = false;
+      el.innerHTML = "";
+      var p = document.createElement("p");
+      p.textContent = "管理者権限の確認に失敗しました: 管理スクリプトを読み込めませんでした";
+      el.appendChild(p);
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "button button-outline";
+      btn.textContent = "再試行";
+      btn.style.marginTop = "12px";
+      btn.addEventListener("click", function () { location.reload(); });
+      el.appendChild(btn);
+    }, 10000);
+  </script>
+  <script type="module" src="./js/admin.js?v=20261223-admin-auth-timeout"></script>
   <script>
     (function mountProxyAdminWhenReady() {
       const tryMount = () => {
