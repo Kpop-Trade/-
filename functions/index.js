@@ -6514,6 +6514,15 @@ function goBankPayload(bank) {
   };
 }
 
+function goPayPayPayload(payment) {
+  const data = payment || {};
+  return {
+    paypayId: String(data.paypayId || "").trim(),
+    paypayDisplayName: String(data.paypayDisplayName || "").trim(),
+    paypayReceiveUrl: String(data.paypayReceiveUrl || "").trim()
+  };
+}
+
 const GO_ROUND_ACTIVE_STATUSES = new Set([
   "pending", "awaiting_payment", "reported", "confirmed", "paid", "preparing", "shipped", "refund_pending"
 ]);
@@ -6670,8 +6679,14 @@ exports.getGoRoundStatus = onCall(async (request) => {
 exports.createOfficialGoOrder = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "ログインが必要です");
   const campaignId = String(request.data?.campaignId || "");
+  const paymentMethod = request.data?.paymentMethod == null
+    ? "bank_transfer"
+    : String(request.data.paymentMethod);
   if (!goCampaignIdIsValid(campaignId) || request.data?.agreed !== true) {
     throw new HttpsError("invalid-argument", "応募内容を確認してください");
+  }
+  if (!["bank_transfer", "paypay"].includes(paymentMethod)) {
+    throw new HttpsError("invalid-argument", "支払い方法を選択してください");
   }
   const shipping = request.data?.shipping || {};
   const contact = request.data?.contact || {};
@@ -6687,7 +6702,7 @@ exports.createOfficialGoOrder = onCall(async (request) => {
     || shipping.address2.trim().length > 200
     || shipping.phone.trim().length > 30
     || typeof shipping.transferName !== "string"
-    || !/^[ァ-ヶー\s　]+$/.test(shipping.transferName.trim())
+    || (paymentMethod === "bank_transfer" && !/^[ァ-ヶー\s　]+$/.test(shipping.transferName.trim()))
     || shipping.transferName.trim().length > 40
     || typeof contact.contact !== "string"
     || !contact.contact.trim()
@@ -6717,6 +6732,7 @@ exports.createOfficialGoOrder = onCall(async (request) => {
     }
     const bankSnap = await transaction.get(bankRef);
     const bankAccount = goBankPayload(bankSnap.exists ? bankSnap.data() : null);
+    const paypayInfo = goPayPayPayload(bankSnap.exists ? bankSnap.data() : null);
     const members = goOfferedMembers(campaign);
     const membersById = new Map(members.map((member) => [member.id, member]));
     const requestedItems = request.data?.items;
@@ -6762,6 +6778,7 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       items,
       totalAmount: goodsTotal + shippingFee,
       shippingFee,
+      paymentMethod,
       transferName: shipping.transferName.trim(),
       contact: contact.contact.trim(),
       buyerEmail: contact.buyerEmail.trim(),
@@ -6785,9 +6802,16 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       phone: shipping.phone.trim(),
       updatedAt: now
     });
-    if (bankAccount.accountNumber) {
+    if (paymentMethod === "bank_transfer" && bankAccount.accountNumber) {
       transaction.create(orderRef.collection("private").doc("bank"), {
         ...bankAccount,
+        sourceCampaignId: campaignId,
+        copiedAt: now
+      });
+    }
+    if (paymentMethod === "paypay") {
+      transaction.create(orderRef.collection("private").doc("paypay"), {
+        ...paypayInfo,
         sourceCampaignId: campaignId,
         copiedAt: now
       });
@@ -6799,7 +6823,8 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       deadlineAtMs: paymentDeadline.toMillis(),
       totalAmount: order.totalAmount,
       shippingFee,
-      bankAccount
+      bankAccount: paymentMethod === "bank_transfer" ? bankAccount : null,
+      paypayInfo: paymentMethod === "paypay" ? paypayInfo : null
     };
   });
   return result;
@@ -6832,6 +6857,7 @@ exports.requestOfficialGoOrderBundle = onCall(async (request) => {
     const orders = snapshots.slice(1);
     let itemCount = 0;
     let currentShipping = 0;
+    let paymentMethod = null;
     const blockedStatuses = new Set(["cancelled", "expired", "refunded", "refund_pending", "shipped", "completed"]);
     const blockedByExport = (order) => !!(
       order.csvExportedAt || order.csvExportBatchId || order.shippingLabelCreatedAt
@@ -6842,6 +6868,11 @@ exports.requestOfficialGoOrderBundle = onCall(async (request) => {
         throw new HttpsError("permission-denied", "選択した注文を確認できません");
       }
       const order = snapshot.data();
+      const orderPaymentMethod = order.paymentMethod === "paypay" ? "paypay" : "bank_transfer";
+      if (paymentMethod && paymentMethod !== orderPaymentMethod) {
+        throw new HttpsError("failed-precondition", "支払い方法が異なる注文は同梱申請できません");
+      }
+      paymentMethod = orderPaymentMethod;
       itemCount += (Array.isArray(order.items) ? order.items : []).reduce(
         (sum, item) => sum + Math.max(0, Math.floor(Number(item?.qty ?? item?.quantity) || 0)),
         0
@@ -7014,7 +7045,7 @@ async function copyGoBankAccountToOrder(orderId, campaignId) {
 
 const GO_ADMIN_NOTIFICATION_LABELS = {
   awaiting_payment: "入金待ち",
-  reported: "振込報告済",
+  reported: "支払い報告済",
   confirmed: "入金確認済",
   paid: "入金確認済",
   shipped: "発送済",
@@ -7062,15 +7093,18 @@ async function notifyGoAdmins(orderId, order, event, eventType) {
   const itemText = goOrderItemsText(order) || "内容なし";
   const amount = `¥${(Number(order.totalAmount) || 0).toLocaleString("ja-JP")}`;
   const reportDate = String(order.transferDate || "未入力");
+  const isPayPay = order.paymentMethod === "paypay";
   const isNewOrder = eventType === "created";
   const isReported = eventType === "reported";
   const title = isNewOrder ? "共同購入の新規応募"
-    : isReported ? "共同購入の振込報告"
+    : isReported ? "共同購入の支払い報告"
       : "共同購入の更新";
   const text = isNewOrder
     ? `${campaign.title || "公式共同購入"} / ${buyerName} / ${itemText} / ${amount}`
     : isReported
-      ? `注文 ${orderCode} / 振込名義 ${order.transferName || "未入力"} / ${amount} / 振込日 ${reportDate}`
+      ? isPayPay
+        ? `注文 ${orderCode} / PayPay表示名 ${order.paypaySenderName || "未入力"} / 取引番号 ${order.paypayTransactionId || "未入力"} / ${amount}`
+        : `注文 ${orderCode} / 振込名義 ${order.transferName || "未入力"} / ${amount} / 振込日 ${reportDate}`
       : `注文 ${orderCode} が「${label}」になりました。`;
   const filter = isReported ? "review" : "";
   const notificationId = goNotificationEventId("go-admin", event, orderId);
@@ -7199,6 +7233,7 @@ exports.onGoOrderCreated = onDocumentCreated("goOrders/{orderId}", async (event)
   if (!snap) return;
   const order = snap.data() || {};
   if (order.status !== "awaiting_payment") return;
+  if (order.paymentMethod === "paypay") return;
   try {
     await copyGoBankAccountToOrder(event.params.orderId, order.campaignId);
   } catch (error) {
@@ -7211,6 +7246,7 @@ exports.onGoOrderUpdated = onDocumentUpdated("goOrders/{orderId}", async (event)
   const before = event.data?.before?.data() || {};
   const after = event.data?.after?.data() || {};
   if (before.status === "awaiting_payment" || after.status !== "awaiting_payment") return;
+  if (after.paymentMethod === "paypay") return;
   try {
     await copyGoBankAccountToOrder(event.params.orderId, after.campaignId);
   } catch (error) {
@@ -7237,6 +7273,9 @@ exports.getGoBankAccount = onCall(async (request) => {
   }
   if (order.status !== "awaiting_payment") {
     throw new HttpsError("failed-precondition", "入金待ちの注文だけ振込先を表示します");
+  }
+  if (order.paymentMethod === "paypay") {
+    throw new HttpsError("failed-precondition", "PayPay注文に振込先は表示できません");
   }
   const copySnap = await db.doc("goOrders/" + orderId + "/private/bank").get();
   if (copySnap.exists && copySnap.data() && copySnap.data().accountNumber) {

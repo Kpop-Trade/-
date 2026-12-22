@@ -22,20 +22,20 @@ const ADMIN_UIDS = new Set(["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YR
 const CAMPAIGN_IMAGE_UPLOAD_WORKER = "https://mybias-upload-worker.darekatoosyaberi.workers.dev";
 const CAMPAIGN_IMAGE_R2_ORIGIN = "https://pub-6612f3e521bc46d28b3418eff56b5f4c.r2.dev";
 const STATUS = {
-  pending: "確認待ち", awaiting_payment: "入金待ち", reported: "振込報告済",
+  pending: "確認待ち", awaiting_payment: "入金待ち", reported: "支払い報告済",
   confirmed: "入金済", paid: "入金済", preparing: "発送準備中",
   shipped: "発送済", cancelled: "キャンセル", expired: "期限切",
   refund_pending: "返金待ち", refunded: "返金完了"
 };
 const STATUS_OPTION_GROUPS = [
-  ["確認・振込", [["pending", "確認待ち"], ["reported", "振込報告済"]]],
+  ["確認・振込", [["pending", "確認待ち"], ["reported", "支払い報告済"]]],
   ["入金・発送", [["awaiting_payment", "入金待ち"], ["confirmed", "入金済"], ["preparing", "発送準備中"], ["shipped", "発送済"]]],
   ["キャンセル・返金", [["cancelled", "キャンセル"], ["expired", "期限切"], ["refund_pending", "返金待ち"], ["refunded", "返金完了"]]]
 ];
 const PAID = new Set(["confirmed", "paid"]);
 const SHIP_READY = new Set(["confirmed", "paid", "preparing"]);
 const BULK_STATUS_OPTIONS = [
-  ["pending", "確認待ち"], ["awaiting_payment", "入金待ち"], ["reported", "振込報告済"],
+  ["pending", "確認待ち"], ["awaiting_payment", "入金待ち"], ["reported", "支払い報告済"],
   ["confirmed", "入金済"], ["preparing", "発送準備中"], ["shipped", "発送済"],
   ["cancelled", "キャンセル"], ["expired", "期限切"], ["refund_pending", "返金待ち"]
 ];
@@ -77,6 +77,15 @@ function clearAccessLoading() {
 const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[char]));
+function isPayPayUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "https:"
+      && (url.hostname === "paypay.ne.jp" || url.hostname.endsWith(".paypay.ne.jp"));
+  } catch (_) {
+    return false;
+  }
+}
 const money = (value) => `¥${(Number(value) || 0).toLocaleString("ja-JP")}`;
 const dateText = (value) => {
   const date = value?.toDate?.() || (value instanceof Date ? value : null);
@@ -583,7 +592,7 @@ function orderCard(order, shipmentGroup) {
       <span class="order-summary"><strong class="order-code">${esc(order.orderCode || order.id)}</strong><span class="badge">${esc(STATUS[order.status] || order.status)}</span></span>
       <span class="item-list">${(order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし"}</span>
       ${!state.campaignId ? `<span class="order-campaign-meta">${campaignThumbnail(order.campaignId, "order-campaign-thumb")}<span>${esc(campaignTitle(order.campaignId))}</span></span>` : ""}
-      <span class="order-info">振込名義 ${esc(order.transferName || "—")} / 氏名 ${esc(ship.name || "—")} / ${esc(buyerEmail || "メール未登録")}<br>${money(order.totalAmount)}${distinctContact ? ` ・ 連絡先 ${esc(distinctContact)}` : ""}</span>
+      <span class="order-info">${order.paymentMethod === "paypay" ? "PayPay" : "銀行振込"} / ${esc(order.transferName || "—")} / 氏名 ${esc(ship.name || "—")} / ${esc(buyerEmail || "メール未登録")}<br>${money(order.totalAmount)}${distinctContact ? ` ・ 連絡先 ${esc(distinctContact)}` : ""}</span>
       ${order.trackingNumber ? `<span class="order-info">追跡番号 ${esc(order.trackingNumber)}</span>` : ""}
     </button>
     ${canConfirmPayment || (shipmentGroup && canManuallyRegroup(shipmentGroup)) ? `<div class="order-quick-actions">
@@ -638,7 +647,7 @@ function renderOrders() {
     </section>`}
     <div class="status-filter-rail" role="group" aria-label="注文ステータス">
       ${[["all", "すべて"], ["awaiting", "入金待ち"], ["review", "確認待ち"], ["paid", "入金済"], ["shipped", "発送済"], ["closed", "キャンセル・期限切"]]
-        .map(([key, label]) => `<button class="chip ${state.statusFilter === key ? "is-active" : ""}" type="button" data-status-filter="${key}">${label}${key === "review" ? ` <span class="badge" title="振込報告済">${reportedCount}</span>` : ""}</button>`).join("")}
+        .map(([key, label]) => `<button class="chip ${state.statusFilter === key ? "is-active" : ""}" type="button" data-status-filter="${key}">${label}${key === "review" ? ` <span class="badge" title="支払い報告済">${reportedCount}</span>` : ""}</button>`).join("")}
     </div>
     <div class="filters"><input class="field" id="order-search" placeholder="注文番号・氏名・メール・振込名義で検索" value="${esc(state.search)}"></div>
     <div class="orders-list">${groups.map((group) => `<article class="group-card">
@@ -1455,6 +1464,13 @@ function openOrderDetail(orderId) {
   const contact = String(order.contact || "").trim();
   const distinctContact = contact && contact.toLowerCase() !== buyerEmail.toLowerCase() ? contact : "";
   const items = (order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし";
+  const isPayPay = order.paymentMethod === "paypay";
+  const paypayReportText = [
+    `注文番号 ${order.orderCode || order.id}`,
+    order.paypayLink ? `送金リンク ${order.paypayLink}` : "",
+    order.paypaySenderName ? `PayPay表示名 ${order.paypaySenderName}` : "",
+    order.paypayTransactionId ? `取引番号 ${order.paypayTransactionId}` : ""
+  ].filter(Boolean).join("\n");
   const selectedStatus = PAID.has(order.status) ? "confirmed" : order.status;
   const statusOptions = STATUS_OPTION_GROUPS.map(([label, options]) => `<optgroup label="${esc(label)}">${options
     .map(([value, optionLabel]) => `<option value="${value}" ${selectedStatus === value ? "selected" : ""}>${esc(optionLabel)}</option>`)
@@ -1464,7 +1480,18 @@ function openOrderDetail(orderId) {
       <div><strong>購入者：</strong>${esc(order.transferName || shipping.name || "—")}</div>
       <div><strong>内容：</strong>${items}</div>
       <div><strong>金額：</strong>${money(order.totalAmount)}</div>
+      <div><strong>支払い方法：</strong>${isPayPay ? "PayPay" : "銀行振込"}</div>
       <div><strong>ステータス：</strong>${esc(STATUS[order.status] || order.status)}</div>
+      ${isPayPay ? `<div class="detail-paypay-report">
+        <strong>PayPay支払い報告 ${order.paymentReportedAt ? `・${esc(dateText(order.paymentReportedAt))}` : ""}</strong>
+        ${order.paypayLink ? `<div>送金リンク：${isPayPayUrl(order.paypayLink)
+          ? `<a class="tracking" href="${esc(order.paypayLink)}" target="_blank" rel="noopener noreferrer">PayPayリンクを開く</a>`
+          : esc(order.paypayLink)}</div>` : ""}
+        ${order.paypaySenderName ? `<div>表示名：${esc(order.paypaySenderName)}</div>` : ""}
+        ${order.paypayTransactionId ? `<div>取引番号：${esc(order.paypayTransactionId)}</div>` : ""}
+        ${order.paymentReportedAt ? `<div class="muted">報告日時：${esc(dateText(order.paymentReportedAt))}</div>` : ""}
+        ${order.paymentReportedAt ? `<button class="button button-outline" style="margin-top:8px" type="button" data-paypay-report-copy="${esc(order.id)}">PayPay報告をコピー</button>` : ""}
+      </div>` : ""}
       <div><strong>メール：</strong>${esc(buyerEmail || "未登録")}</div>
       ${distinctContact ? `<div><strong>連絡先：</strong>${esc(distinctContact)}</div>` : ""}
       <div><strong>メモ：</strong>${esc(order.note || "—")}</div>
@@ -1481,6 +1508,18 @@ function openOrderDetail(orderId) {
       <button class="button" style="width:100%;margin-top:8px" type="button" data-status-save="${esc(order.id)}" ${order.status === "shipped" ? "disabled" : ""}>ステータスを更新</button>
     </div>` : ""}
     <button class="button" style="width:100%;margin-top:14px" type="button" data-close-sheet>閉じる</button>`);
+  const paypayCopyButton = $("[data-paypay-report-copy]");
+  if (paypayCopyButton) {
+    paypayCopyButton.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(paypayReportText);
+        paypayCopyButton.textContent = "コピーしました";
+      } catch (error) {
+        console.warn("PayPay report copy failed", error);
+        showToast("PayPay報告をコピーできませんでした");
+      }
+    });
+  }
 }
 
 function openNotifications() {

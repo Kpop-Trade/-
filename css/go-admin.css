@@ -128,6 +128,8 @@ h3 { margin-bottom: 8px; font-size: 14px; }
 .legacy-shipping-details .section-card { margin: 10px 0 0; }
 .sheet-copy { color: var(--muted); font-size: 13px; line-height: 1.8; }
 .detail-lines { display: grid; gap: 6px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.detail-paypay-report { margin-top: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.detail-paypay-report > strong { display: block; margin-bottom: 5px; }
 .stats, .stat, .card, .group-card, .section-card, .campaign-summaries, .orders-list, .shipment-list, .log-list { max-width: 100%; min-width: 0; }
 .campaign-summaries, .orders-list, .shipment-list, .log-list { display: grid; gap: 10px; }
 .group-head, .order-head, .order-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

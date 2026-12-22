@@ -3005,8 +3005,9 @@ service cloud.firestore {
         return data.keys().hasOnly([
             'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
             'transferName', 'contact', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
-            'status', 'paymentDeadline',
+            'status', 'paymentDeadline', 'paymentMethod', 'paymentReportedAt',
             'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
+            'paypayLink', 'paypaySenderName', 'paypayTransactionId',
             'refund', 'buyerEmail', 'confirmedAt', 'receiptEmailSentAt', 'receiptEmailTo',
             'receiptEmailError', 'receiptEmailSendingAt', 'shippingLabelCreatedAt',
             'shippingLabelMemo', 'trackingNumber', 'shippedAt', 'shipmentGroupId',
@@ -3029,6 +3030,19 @@ service cloud.firestore {
           ))
           && (!data.keys().hasAny(['agreedCancellationPolicy']) || data.agreedCancellationPolicy is bool)
           && (!data.keys().hasAny(['agreedAt']) || data.agreedAt is timestamp)
+          && (!data.keys().hasAny(['paymentMethod']) || data.paymentMethod in ['bank_transfer', 'paypay'])
+          && (!data.keys().hasAny(['paymentReportedAt']) || data.paymentReportedAt is timestamp)
+          && (!data.keys().hasAny(['paypayLink']) || (
+            data.paypayLink is string
+            && data.paypayLink.size() <= 1000
+            && (data.paypayLink == '' || data.paypayLink.matches('^https://.*$'))
+          ))
+          && (!data.keys().hasAny(['paypaySenderName']) || (
+            data.paypaySenderName is string && data.paypaySenderName.size() <= 80
+          ))
+          && (!data.keys().hasAny(['paypayTransactionId']) || (
+            data.paypayTransactionId is string && data.paypayTransactionId.size() <= 100
+          ))
           && (!data.keys().hasAny(['buyerEmail']) || goOrderEmailOk(data.buyerEmail))
           && (!data.keys().hasAny(['confirmedAt']) || data.confirmedAt is timestamp)
           && (!data.keys().hasAny(['receiptEmailSentAt']) || data.receiptEmailSentAt is timestamp)
@@ -3110,6 +3124,7 @@ service cloud.firestore {
           && resource.data.uid == request.auth.uid
           && resource.data.status == 'awaiting_payment'
           && resource.data.paymentDeadline > request.time
+          && resource.data.get('paymentMethod', 'bank_transfer') != 'paypay'
           && next.status == 'reported'
           && goOrderKeysOk(next)
           && next.diff(resource.data).affectedKeys().hasOnly([
@@ -3121,6 +3136,30 @@ service cloud.firestore {
           && next.transferDate.size() <= 20
           && next.transferMemo is string
           && next.transferMemo.size() <= 200;
+      }
+
+      function goOrderPayPayReportOk() {
+        let next = request.resource.data;
+        return isSignedIn()
+          && isNotSuspended()
+          && resource.data.uid == request.auth.uid
+          && resource.data.status == 'awaiting_payment'
+          && resource.data.paymentDeadline > request.time
+          && resource.data.get('paymentMethod', 'bank_transfer') == 'paypay'
+          && next.status == 'reported'
+          && goOrderKeysOk(next)
+          && next.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'paymentReportedAt', 'paypayLink', 'paypaySenderName',
+            'paypayTransactionId', 'updatedAt'
+          ])
+          && next.updatedAt == request.time
+          && next.paymentReportedAt == request.time
+          && next.paypayLink is string
+          && next.paypaySenderName is string
+          && next.paypayTransactionId is string
+          && (next.paypayLink.size() > 0
+            || next.paypaySenderName.size() > 0
+            || next.paypayTransactionId.size() > 0);
       }
 
       // 手動同梱・同梱解除。未発送かつクリックポスト未書き出しの注文だけ許可する。
@@ -3278,6 +3317,7 @@ service cloud.firestore {
       allow create: if false;
       allow update: if goOrderAdminUpdateOk()
         || goOrderReportOk()
+        || goOrderPayPayReportOk()
         || goRefundBankSubmittedOk()
         || goOrderBuyerReceiptEmailUpdateOk();
       allow delete: if false;
@@ -3294,7 +3334,15 @@ service cloud.firestore {
           return docId == 'bank'
             && isSignedIn()
             && orderOwner()
-            && orderDoc().status == 'awaiting_payment';
+            && orderDoc().status == 'awaiting_payment'
+            && orderDoc().get('paymentMethod', 'bank_transfer') == 'bank_transfer';
+        }
+        function goOrderPayPayReadable() {
+          return docId == 'paypay'
+            && isSignedIn()
+            && orderOwner()
+            && orderDoc().get('paymentMethod', '') == 'paypay'
+            && orderDoc().status in ['awaiting_payment', 'reported'];
         }
         function refundBankReadable() {
           return docId == 'refundBank'
@@ -3329,6 +3377,7 @@ service cloud.firestore {
         allow read: if isAdmin()
           || (isSignedIn() && orderOwner() && docId == 'shipping')
           || goOrderBankReadable()
+          || goOrderPayPayReadable()
           || refundBankReadable();
         allow create: if isSignedIn()
           && isNotSuspended()
