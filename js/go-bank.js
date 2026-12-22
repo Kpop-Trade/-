@@ -1585,7 +1585,7 @@ function renderForm(shipping) {
       </div>
       <div id="go-paypay-checkout-config"></div>
       <p class="go-paypay-checkout-hint">送金後、送金リンクとPayPay表示名または取引メモを入力して、この画面で注文を確定できます。入力を省略した場合は、あとから「注文情報」から報告できます。</p>
-      <label class="go-bank-label" for="go-checkout-paypay-link">PayPay送金リンク（任意）</label>
+      <label class="go-bank-label" for="go-checkout-paypay-link">PayPay送金リンク</label>
       <input id="go-checkout-paypay-link" type="url" maxlength="1000" placeholder="https://pay.paypay.ne.jp/...">
       <p id="go-err-paypay-link" class="go-bank-error"></p>
       <label class="go-bank-label" for="go-checkout-paypay-sender">PayPay表示名 / 取引メモ（任意）</label>
@@ -2571,7 +2571,7 @@ function buyerPayPayReportHtml(order) {
   if (order.status !== "awaiting_payment") return "";
   return `<section class="go-transfer-report">
     <strong>PayPay支払い報告</strong>
-    <label class="go-bank-label" for="go-paypay-link-${esc(order.id)}">送金リンク（任意）</label>
+    <label class="go-bank-label" for="go-paypay-link-${esc(order.id)}">送金リンク</label>
     <input id="go-paypay-link-${esc(order.id)}" type="url" maxlength="1000" placeholder="https://...">
     <label class="go-bank-label" for="go-paypay-sender-${esc(order.id)}">PayPay表示名（任意）</label>
     <input id="go-paypay-sender-${esc(order.id)}" maxlength="80">
@@ -2601,7 +2601,7 @@ function buyerOrderDetailHtml(order, refundBank, orderMode, trackingOrder) {
       ${transferReport}`
     : `${buyerClickPostTrackingHtml(trackingOrder || order)}${readOnlyOrderHistoryHtml(order)}`;
   const payPayReport = !isHistory ? buyerPayPayReportHtml(order) : "";
-  const orderDetails = `<details class="go-order-accordion">
+  const orderDetails = `<details class="go-order-accordion" open>
     <summary>注文詳細・キャンセル/返金規定</summary>
     <div class="go-order-accordion-content">
       <ul class="go-order-item-lines">${itemRows || `<li>購入内容を確認できません</li>`}</ul>
