@@ -12551,6 +12551,31 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
     let shopCampaigns = [];
     let shopCampaignsLoadState = "idle";
     let shopCampaignsUnsubscribe = null;
+    const requestedGoCampaignId = new URLSearchParams(window.location.search).get("go")?.trim() || "";
+    let goCampaignDeepLinkHandled = false;
+    function clearGoCampaignDeepLink() {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("go");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    function openGoCampaignDeepLink() {
+      if (!requestedGoCampaignId || goCampaignDeepLinkHandled || shopCampaignsLoadState === "loading"
+        || shopCampaignsLoadState === "idle") return;
+      goCampaignDeepLinkHandled = true;
+      if (shopCampaignsLoadState === "error") {
+        showToast("募集情報を読み込めませんでした", "error");
+        clearGoCampaignDeepLink();
+        return;
+      }
+      const record = shopCampaigns.find(({ id, data }) => id === requestedGoCampaignId
+        && data.type === "official" && data.deleted !== true && !data.deletedAt);
+      if (!record) {
+        showToast("募集が見つかりません（終了または削除された可能性があります）", "info");
+        clearGoCampaignDeepLink();
+        return;
+      }
+      window.openShopItem("official", record.id);
+    }
     function shopIsLuckyDraw(item) {
       return /ラキドロ|lucky\s*draw/i.test(`${item.title} ${item.description || ""}`);
     }
@@ -12614,11 +12639,13 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       shopCampaignsUnsubscribe = onSnapshot(collection(db, "goCampaigns"), (snapshot) => {
         shopCampaigns = snapshot.docs.map((entry) => ({ id: entry.id, data: entry.data() }));
         shopCampaignsLoadState = "loaded";
+        openGoCampaignDeepLink();
         if (window.currentPageTab === "shop") window.renderShopPage();
       }, (error) => {
         console.error("Shop official campaigns could not be loaded:", error);
         shopCampaignsLoadState = "error";
         shopCampaignsUnsubscribe = null;
+        openGoCampaignDeepLink();
         if (window.currentPageTab === "shop") window.renderShopPage();
       });
     }
@@ -12751,6 +12778,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       }).join("") : '<p class="shop-empty">このカテゴリーの企画はありません。<br>条件を変えてもう一度ご確認ください。</p>';
       requestAnimationFrame(updateShopHeroDots);
     };
+    if (requestedGoCampaignId && typeof window.switchTab === "function") window.switchTab("shop");
 
     window.openPostTypeSheet = function() {
       if (!currentUser) {
