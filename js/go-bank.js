@@ -162,8 +162,8 @@ function esc(value) {
   });
 }
 function yen(n) { return "¥" + Number(n || 0).toLocaleString("ja-JP"); }
-function shippingIncludedHtml() {
-  return `<span class="go-price-meta"><em>税込・送料込（5個ごとに250円）</em><small>※日本国内のみ</small></span>`;
+function shippingSeparateHtml() {
+  return `<span class="go-price-meta"><em>税込・送料別（5個ごとに250円）</em><small>※日本国内のみ</small></span>`;
 }
 function goShippingDifferenceLabel(difference) {
   const amount = Math.abs(Math.floor(Number(difference) || 0));
@@ -741,7 +741,7 @@ function summaryHtml() {
     <div><span>小計</span><strong>${yen(t.goods)}</strong></div>
     <div><span>送料</span><strong>${yen(t.shippingFee)}</strong></div>
     <div class="go-cart-summary-total"><span>合計</span><strong>${yen(t.total)}</strong></div>
-    <p class="go-domestic-note">送料は5個ごとに250円 · 税込・送料込 · ※日本国内のみ</p>
+    <p class="go-domestic-note">送料は5個ごとに250円 · 商品価格は税込・送料別 · ※日本国内のみ</p>
   </div>`;
 }
 function paintTotal() {
@@ -769,7 +769,7 @@ function cartLinesHtml(editable) {
         <strong>${esc(line.memberName)}</strong>
         ${line.kind ? `<span class="go-bank-muted">${esc(line.kind)}</span>` : ""}
         <span class="go-bank-muted">${yen(line.unitPrice)} × ${esc(line.qty)}</span>
-        ${shippingIncludedHtml()}
+        ${shippingSeparateHtml()}
         ${roundInventory && !memberAvailable(line.memberId) ? `<span class="go-round-waiting">次の枠待ち</span>` : ""}
       </div>
       ${editable ? `<div class="go-qty-stepper" role="group" aria-label="${esc(lineName(line))}の数量">
@@ -1273,7 +1273,7 @@ function renderShop() {
             <strong>${esc(m.name)}</strong>
             ${kind ? `<span class="go-bank-muted">${esc(kind)}</span>` : ""}
             <span>${yen(m.unitPrice)}</span>
-            ${shippingIncludedHtml()}
+            ${shippingSeparateHtml()}
             ${inCart ? `<span class="go-bank-muted">カート内 ${esc(inCart)}</span>` : ""}
             ${waiting ? `<span class="go-round-waiting">次の枠待ち</span>` : ""}
           </div>
@@ -2353,7 +2353,7 @@ function renderBuyerOrderList(orders, orderMode) {
     : `<div class="go-order-empty"><p>${orderHistoryFilter === "all" ? "購入履歴はありません。" : "該当する注文はありません。"}</p></div>`;
   body().removeAttribute("aria-busy");
   body().innerHTML = `${filters}${visibleOrders.length ? visibleOrders.map(buyerOrderListCardHtml).join("") : empty}
-    ${visibleOrders.length ? `<p class="go-order-domestic-note">送料は5個ごとに250円 · 税込・送料込 · ※日本国内のみ</p>` : ""}
+    ${visibleOrders.length ? `<p class="go-order-domestic-note">送料は5個ごとに250円 · ※日本国内のみ</p>` : ""}
     ${orderMode === "active" && emailOrder ? buyerReceiptEmailHtml(emailOrder) : ""}`;
   animateBuyerOrderContent();
   body().querySelectorAll("[data-go-order-open]").forEach((button) => {

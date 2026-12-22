@@ -12703,7 +12703,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       track.innerHTML = featured.map((item) => {
         const image = item.image ? `<img class="shop-hero-image" src="${escapeHtml(item.image)}" alt="" loading="lazy" decoding="async">` : "";
         const subtitle = item.description || item.priceText || "詳細を見て応募できます";
-        const content = `${image}<span class="shop-hero-copy"><span class="shop-status">${escapeHtml(item.status)}</span><strong class="shop-hero-title">${escapeHtml(item.title)}</strong><span class="shop-hero-subtitle">${escapeHtml(subtitle)}</span><span class="shop-hero-ship">税込・送料込 · ※日本国内のみ</span><span class="shop-hero-cta">詳細・応募へ <span aria-hidden="true">›</span></span></span>`;
+        const content = `${image}<span class="shop-hero-copy"><span class="shop-status">${escapeHtml(item.status)}</span><strong class="shop-hero-title">${escapeHtml(item.title)}</strong><span class="shop-hero-subtitle">${escapeHtml(subtitle)}</span><span class="shop-hero-ship">税込・送料別（5個ごとに250円） · ※日本国内のみ</span><span class="shop-hero-cta">詳細・応募へ <span aria-hidden="true">›</span></span></span>`;
         return shopOpenButton(item, `shop-hero-card${image ? " has-image" : ""}`, content);
       }).join("");
       dots.innerHTML = featured.length > 1
@@ -12717,7 +12717,7 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
         const price = item.price > 0
           ? `¥${item.price.toLocaleString("ja-JP")}`
           : item.priceText || "詳細は応募画面へ";
-        const content = `<span class="shop-product-image-wrap">${image}<span class="shop-status${item.ended ? " is-ended" : ""}">${escapeHtml(item.status)}</span></span><span class="shop-product-copy"><span class="shop-product-group">${escapeHtml(item.group || (item.kind === "official" ? "公式共同購入" : item.kind === "autogo" ? "Auto-GO" : "共同購入"))}</span><span class="shop-product-title">${escapeHtml(item.title)}</span><span class="shop-product-price">${escapeHtml(price)}</span><span class="shop-product-price-note">税込・送料込</span><span class="shop-product-price-note">※日本国内のみ</span></span>`;
+        const content = `<span class="shop-product-image-wrap">${image}<span class="shop-status${item.ended ? " is-ended" : ""}">${escapeHtml(item.status)}</span></span><span class="shop-product-copy"><span class="shop-product-group">${escapeHtml(item.group || (item.kind === "official" ? "公式共同購入" : item.kind === "autogo" ? "Auto-GO" : "共同購入"))}</span><span class="shop-product-title">${escapeHtml(item.title)}</span><span class="shop-product-price">${escapeHtml(price)}</span><span class="shop-product-price-note">税込・送料別（5個ごとに250円）</span><span class="shop-product-price-note">※日本国内のみ</span></span>`;
         return shopOpenButton(item, "shop-product-card", content);
       }).join("") : '<p class="shop-empty">このカテゴリーの企画はありません。<br>条件を変えてもう一度ご確認ください。</p>';
       requestAnimationFrame(updateShopHeroDots);

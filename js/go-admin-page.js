@@ -1299,7 +1299,7 @@ function openCreateRecruitmentSheet() {
       <summary>画像URLを直接入力する（任意）</summary>
       <label class="campaign-schedule-field">画像URL（1行に1つ）<textarea class="field" id="new-campaign-images" rows="3" placeholder="https://example.com/image1.jpg"></textarea></label>
     </details>
-    <label class="campaign-schedule-field">価格（税込・送料込）<input class="field" id="new-campaign-price" type="number" min="0" step="1" placeholder="3000"></label>
+    <label class="campaign-schedule-field">価格（税込・送料別）<input class="field" id="new-campaign-price" type="number" min="0" step="1" placeholder="3000"></label>
     <label class="campaign-schedule-field">メンバー（1行に1名）<textarea class="field" id="new-campaign-members" rows="4" placeholder="ウォニ
 ミンジュ
 イロハ"></textarea></label>
