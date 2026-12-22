@@ -8,6 +8,7 @@ import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHist
 import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from "./go-shipment-groups.mjs?v=20261220-manual-shipment-groups";
 import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-members";
 import { isCampaignMemberSelected } from "./go-campaign-members.mjs?v=20261220-campaign-members";
+import { goRoundBundleRequirements, goRoundBundleRule } from "./go-round-bundle.mjs?v=20261223-round-bundle";
 
 const CAMPAIGN_ID = "official";
 const STATUS_LABEL = {
@@ -398,6 +399,28 @@ function hasRoundInventory() {
     && !Array.isArray(counts)
     && offeredMembers().every((member) => Number.isSafeInteger(counts[member.id]) && counts[member.id] >= 0);
 }
+function bundleRequirements(items) {
+  return goRoundBundleRequirements(campaign, offeredMembers(), roundState().counts, items);
+}
+function bundleRequirementForMember(member) {
+  return bundleRequirements([{ memberId: String(member.id) }])[0] || null;
+}
+function bundleRequirementText(requirement) {
+  const partners = requirement?.partnerNames || [];
+  return partners.length
+    ? `※3枠目以降のため、${partners.join(" または ")} の抱き合わせ（同時購入）が必要です`
+    : "※3枠目以降のため、管理者が設定したメンバーとの抱き合わせ（同時購入）が必要です";
+}
+function bundleRequirementsHtml(requirements, missing = false) {
+  if (!requirements.length) return "";
+  const messages = requirements.map((requirement) =>
+    `<li>${esc(requirement.targetName)}：${esc(bundleRequirementText(requirement))}</li>`).join("");
+  return `<div class="go-round-bundle-notice${missing ? " is-missing" : ""}" role="${missing ? "alert" : "status"}">
+    <strong>${missing ? "抱き合わせメンバーが不足しています" : "3枠目以降の自動抱き合わせ"}</strong>
+    <ul>${messages}</ul>
+    ${missing ? `<span>不足メンバーをカートに追加してください。</span>` : ""}
+  </div>`;
+}
 function memberAvailable(memberId) {
   if (roundInventoryLoading) return false;
   if (!hasRoundInventory() || roundInventoryError) return campaignAccepting();
@@ -764,6 +787,16 @@ async function buyNowFromButton(button) {
   }
   if (!memberAvailable(member.id)) {
     goToast("このメンバーは次の枠待ちです", "info");
+    return;
+  }
+  if (bundleRequirementForMember(member)) {
+    const current = cartLines().find((line) => line.memberId === String(member.id))?.qty || 0;
+    if (!current && !setCartQty(member.id, 1)) {
+      goToast("カートに追加できませんでした", "error");
+      return;
+    }
+    goToast("3枠目以降のため、抱き合わせメンバーをカートに追加してください", "info");
+    renderCart();
     return;
   }
   if (!uid()) {
@@ -1342,12 +1375,14 @@ function renderShop() {
         const kind = productKind(m);
         const available = accepting && !roundInventoryLoading && memberAvailable(m.id);
         const waiting = hasRoundInventory() && !roundInventoryError && !available;
+        const bundleRequirement = bundleRequirementForMember(m);
         return `<article class="go-shop-card">
           <div class="go-shop-card-main">
             <strong>${esc(m.name)}</strong>
             ${kind ? `<span class="go-bank-muted">${esc(kind)}</span>` : ""}
             <span>${yen(m.unitPrice)}</span>
             ${shippingSeparateHtml()}
+            ${bundleRequirement ? `<span class="go-round-bundle-badge">抱き合わせ必須</span><p class="go-round-bundle-copy">${esc(bundleRequirementText(bundleRequirement))}</p>` : ""}
             ${inCart ? `<span class="go-bank-muted">カート内 ${esc(inCart)}</span>` : ""}
             ${waiting ? `<span class="go-round-waiting">次の枠待ち</span>` : ""}
           </div>
@@ -1406,11 +1441,13 @@ function renderCart() {
   title("カート");
   const lines = cartLines();
   const accepting = campaignAccepting();
+  const bundleIssues = bundleRequirements(lines);
   body().innerHTML = `
     <p class="go-bank-muted">数量の変更と削除ができます。内容を確認してから購入手続きへ進みます。</p>
     <div class="go-cart-list">${cartLinesHtml(true)}</div>
+    ${bundleRequirementsHtml(bundleIssues, true)}
     ${summaryHtml()}
-    <button type="button" class="go-bank-submit" id="go-checkout" ${accepting && lines.length && lines.every((line) => memberAvailable(line.memberId)) ? "" : "disabled"}>まとめ買い内容を確認して購入へ</button>
+    <button type="button" class="go-bank-submit" id="go-checkout" ${accepting && lines.length && !bundleIssues.length && lines.every((line) => memberAvailable(line.memberId)) ? "" : "disabled"}>まとめ買い内容を確認して購入へ</button>
     <button type="button" class="go-bank-submit" id="go-cart-back" style="background:#111827">商品を追加する</button>
   `;
   body().querySelectorAll("[data-cart-dec]").forEach((button) => {
@@ -1438,6 +1475,11 @@ function renderCart() {
   });
   document.getElementById("go-checkout").onclick = () => {
     if (!cartLines().length) return;
+    const issues = bundleRequirements(cartLines());
+    if (issues.length) {
+      window.showToast?.("抱き合わせメンバーをカートに追加してください", "error");
+      return;
+    }
     openCheckout();
   };
   document.getElementById("go-cart-back").onclick = () => renderShop();
@@ -1566,6 +1608,12 @@ function openCheckout() {
     renderCart();
     return;
   }
+  const bundleIssues = bundleRequirements(checkoutLines());
+  if (bundleIssues.length) {
+    window.showToast?.("抱き合わせメンバーをカートに追加してください", "error");
+    renderCart();
+    return;
+  }
   checkoutPaymentMethod = "";
   setSheetMode("checkout");
   title("購入内容の確認");
@@ -1590,6 +1638,7 @@ function renderForm(shipping) {
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 24)}時間</p>
     <section class="go-checkout-cart" aria-label="カートの内容">
       <div class="go-cart-list">${cartLinesHtml(false)}</div>
+      ${bundleRequirementsHtml(bundleRequirements(checkoutLines()), true)}
       ${summaryHtml()}
       <button type="button" class="go-bank-textbtn go-orders-link" id="go-edit-cart">カートを編集する</button>
     </section>
@@ -1867,6 +1916,13 @@ async function submitOrder() {
   if (submitting) return;
   if (!campaignAccepting()) {
     setError("go-err-items", campaignStatusNotice());
+    window.resetLiquidConfirm?.();
+    syncGoLiquidConfirm();
+    return;
+  }
+  const bundleIssues = bundleRequirements(selectedItems());
+  if (bundleIssues.length) {
+    setError("go-err-items", bundleIssues.map((issue) => bundleRequirementText(issue)).join(" / "));
     window.resetLiquidConfirm?.();
     syncGoLiquidConfirm();
     return;
@@ -3263,6 +3319,7 @@ function offerKey() {
     startAt: campaign?.startAt?.toMillis?.() || 0,
     endAt: campaign?.endAt?.toMillis?.() || 0,
     members: offeredMembers().map((member) => [member.id, member.name, Number(member.unitPrice) || 0, productKind(member)]),
+    roundBundleRule: campaign?.roundBundleRule || null,
     roundInventory: hasRoundInventory() ? [roundInventory.revision, roundInventory.counts] : null,
     roundInventoryError,
     roundInventoryLoading
@@ -3290,7 +3347,7 @@ function refreshOpenCartView() {
     }
     const summary = body()?.querySelector(".go-checkout-cart");
     if (summary) {
-      summary.innerHTML = `<div class="go-cart-list">${cartLinesHtml(false)}</div>${summaryHtml()}<button type="button" class="go-bank-textbtn go-orders-link" id="go-edit-cart">カートを編集する</button>`;
+      summary.innerHTML = `<div class="go-cart-list">${cartLinesHtml(false)}</div>${bundleRequirementsHtml(bundleRequirements(checkoutLines()), true)}${summaryHtml()}<button type="button" class="go-bank-textbtn go-orders-link" id="go-edit-cart">カートを編集する</button>`;
       document.getElementById("go-edit-cart").onclick = () => renderCart();
     }
     syncGoLiquidConfirm();
@@ -3320,6 +3377,12 @@ window.openGoCartCheckout = async (memberIds, campaignId) => {
   const allow = new Set((memberIds || []).map((id) => String(id || "")).filter(Boolean));
   const lines = cartLines().filter((line) => allow.has(String(line.memberId)));
   if (!lines.length) return false;
+  const bundleIssues = bundleRequirements(lines);
+  if (bundleIssues.length) {
+    window.showToast?.("抱き合わせメンバーをカートに追加してください", "error");
+    renderCart();
+    return false;
+  }
   if (lines.some((line) => !memberAvailable(line.memberId))) {
     window.showToast?.("次の枠待ちの商品を外してからお申し込みください", "info");
     return false;
@@ -3700,6 +3763,12 @@ async function loadGoRoundStatus(id = activeCampaignId) {
 }
 
 function memberId(name) { return encodeURIComponent(name); }
+function adminBundleMemberNames(id) {
+  return [...new Set((document.getElementById(id)?.value || "")
+    .split(/[\n,、，]/)
+    .map((name) => name.trim())
+    .filter(Boolean))];
+}
 function adminFields() {
   const members = MEMBERS.map((name) => ({
     id: memberId(name),
@@ -3722,6 +3791,11 @@ function adminFields() {
     termsNote: document.getElementById("go-admin-terms")?.value.trim() || "",
     members,
     selectedMemberIds,
+    roundBundleRule: {
+      enabled: !!document.getElementById("go-admin-round-bundle-enabled")?.checked,
+      targetMembers: adminBundleMemberNames("go-admin-round-bundle-targets"),
+      partnerMembers: adminBundleMemberNames("go-admin-round-bundle-partners")
+    },
     updatedAt: serverTimestamp()
   };
 }
@@ -3769,6 +3843,7 @@ async function openAdmin() {
       ? new Set(current.selectedMemberIds.map(String))
       : new Set(MEMBERS.map(memberId));
     const allMembersSelected = MEMBERS.every((name) => selectedMemberIds.has(memberId(name)));
+    const bundleRule = goRoundBundleRule(current);
     body().innerHTML = `
     ${current.deleted === true ? `<p class="go-bank-error" role="status">この募集は論理削除済みです。過去の注文履歴を保持するため、購入受付は再開できません。</p>` : ""}
     <label class="go-bank-check"><input id="go-admin-active" type="checkbox" ${current.active && current.deleted !== true ? "checked" : ""} ${current.deleted === true ? "disabled" : ""}>募集を有効にする（オフにすると申込不可）</label>
@@ -3790,6 +3865,15 @@ async function openAdmin() {
       <label class="go-bank-check" style="flex:1"><input type="checkbox" data-go-admin-member="${esc(memberId(name))}" ${selectedMemberIds.has(memberId(name)) ? "checked" : ""}>${esc(name)}</label>
       <input id="go-admin-price-${esc(memberId(name))}" aria-label="${esc(name)}の単価" type="number" min="0" value="${esc(price[name] || 0)}">
     </div>`).join("")}
+    <section class="go-round-bundle-settings" aria-label="3枠目以降の自動抱き合わせ">
+      <h3>3枠目以降の自動抱き合わせ</h3>
+      <label class="go-bank-check"><input id="go-admin-round-bundle-enabled" type="checkbox" ${bundleRule.enabled ? "checked" : ""}>自動抱き合わせを有効にする</label>
+      <label class="go-bank-label" for="go-admin-round-bundle-targets">対象メンバー（改行またはカンマ区切り）</label>
+      <textarea id="go-admin-round-bundle-targets" rows="2">${esc(bundleRule.targetMembers.join("\n"))}</textarea>
+      <label class="go-bank-label" for="go-admin-round-bundle-partners">抱き合わせ先（いずれか1名以上）</label>
+      <textarea id="go-admin-round-bundle-partners" rows="2">${esc(bundleRule.partnerMembers.join("\n"))}</textarea>
+      <p class="go-bank-muted">購入済み数が2枠以上の対象メンバーを申し込むと、指定した抱き合わせ先のうち1名以上が同じ注文に必要です。設定がない既存募集もこの初期ルールが適用されます。</p>
+    </section>
     <button type="button" class="go-bank-submit" id="go-admin-save">募集を保存</button>
     <p id="go-admin-msg" class="go-bank-error"></p>
     <h3 style="margin:18px 0 6px;font-size:14px">進行状況</h3>
@@ -3968,6 +4052,11 @@ async function saveCampaign() {
     if (fields.active && !fields.members.some((member) => fields.selectedMemberIds.includes(member.id))) {
       setError("go-admin-msg", "募集を有効にする場合は、単価を設定した募集対象メンバーを1人以上選択してください");
       window.showToast?.("募集対象メンバーを選択してください", "error");
+      return;
+    }
+    if (fields.roundBundleRule.enabled
+      && (!fields.roundBundleRule.targetMembers.length || !fields.roundBundleRule.partnerMembers.length)) {
+      setError("go-admin-msg", "自動抱き合わせを有効にする場合は、対象メンバーと抱き合わせ先を入力してください");
       return;
     }
     if (fields.active) {

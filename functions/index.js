@@ -8,6 +8,7 @@ const admin = require("firebase-admin");
 const { randomUUID, randomInt, createHash } = require("crypto");
 const { buildGoShippingEmail } = require("./go-shipping-email");
 const { allocateAutoGoMember } = require("./auto-go-member-allocation");
+const { goRoundBundleViolations } = require("./go-round-bundle");
 const { DEFAULT_INITIAL_SLOTS_PER_MEMBER, goCurrentRound } = require("./go-round-inventory");
 // Admin SDK の Storage は GCS 実バケット名（通常 *.appspot.com）を使う
 admin.initializeApp({
@@ -6761,6 +6762,14 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       members,
       campaign.initialSlotsPerMember ?? DEFAULT_INITIAL_SLOTS_PER_MEMBER
     );
+    const bundleIssues = goRoundBundleViolations(campaign, members, inventory.counts, items);
+    if (bundleIssues.length) {
+      const issue = bundleIssues[0];
+      throw new HttpsError(
+        "failed-precondition",
+        `${issue.targetName}は3枠目以降のため、${issue.partnerNames.join(" または ")}との同時購入が必要です。`
+      );
+    }
     for (const item of items) {
       if (inventory.counts[item.memberId] >= status.round) {
         throw new HttpsError("failed-precondition", "このメンバーの枠は現在満員です。全メンバー分が埋まると次の枠が開放されます。");

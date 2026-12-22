@@ -65,6 +65,15 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .campaign-create-toolbar h1 { margin: 0; font-size: 17px; font-weight: 800; }
 .campaign-create-empty { margin: 0 0 12px; }
 .campaign-create-empty p { margin: 0 0 12px; }
+.campaign-bundle-settings {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px solid var(--warn-border);
+  border-radius: 12px;
+  background: var(--warn-bg);
+}
+.campaign-bundle-settings h3 { margin: 0 0 8px; color: var(--warn-ink); font-size: 14px; }
+.campaign-bundle-settings .muted { margin: 8px 0 0; line-height: 1.55; }
 .seg-btn { min-width: 0; height: 38px; border: 0; border-radius: 9px; color: var(--muted); background: transparent; font-size: 13px; font-weight: 600; white-space: nowrap; }
 .seg-btn.is-active { color: var(--accent); background: #fff; box-shadow: 0 1px 3px #00000014; }
 .campaign-filter { margin-bottom: 10px; }
