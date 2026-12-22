@@ -238,6 +238,10 @@ html:not(.is-dark-nav) .liquid-nav-tabs button {
   color: #374151 !important;
 }
 
+html:not(.is-dark-nav) .liquid-nav-tabs button:hover {
+  color: #111827 !important;
+}
+
 html:not(.is-dark-nav) .liquid-nav-tabs [data-glass-highlight] {
   background: rgba(0, 0, 0, 0.065) !important;
 }
@@ -267,8 +271,41 @@ html.is-dark-nav .liquid-nav-tabs button {
   color: rgba(255, 255, 255, 0.72) !important;
 }
 
+html.is-dark-nav .liquid-nav-tabs button:hover {
+  color: #ffffff !important;
+}
+
 html.is-dark-nav .liquid-nav-tabs [data-glass-highlight] {
   background: rgba(255, 255, 255, 0.14) !important;
+}
+
+html:not(.is-dark-nav) .liquid-nav-tabs button:has([data-glass-highlight]),
+html:not(.is-dark-nav) .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label,
+html:not(.is-dark-nav) .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label span {
+  color: #111111 !important;
+}
+
+html:not(.is-dark-nav) .liquid-nav-tabs button:not(:has([data-glass-highlight])) .liquid-nav-item-label svg {
+  color: #374151;
+  stroke-width: 2.1;
+}
+
+html:not(.is-dark-nav) .liquid-nav-tabs button:not(:has([data-glass-highlight])) .liquid-nav-item-label span {
+  color: #1F2937 !important;
+  font-weight: 500 !important;
+}
+
+html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]),
+html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label,
+html.is-dark-nav .liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label span {
+  color: #ffffff !important;
+}
+
+html.is-dark-nav .liquid-nav-tabs[data-glass-traveling] button,
+html.is-dark-nav .liquid-nav-tabs[data-glass-traveling] .liquid-nav-item-label,
+html.is-dark-nav .liquid-nav-tabs[data-glass-traveling] .liquid-nav-item-label span,
+html.is-dark-nav .liquid-nav-tabs[data-glass-traveling] .liquid-nav-item-label svg {
+  color: #ffffff !important;
 }
 
 .liquid-nav-item-label {
@@ -346,6 +383,10 @@ html.is-dark-nav .liquid-nav-tabs [data-glass-highlight] {
   }
 }
 
+.liquid-nav-tabs button:has([data-glass-highlight]) .liquid-nav-item-label span {
+  font-weight: 600 !important;
+}
+
 .liquid-nav-tabs .liquid-nav-item-label svg {
   transition: none !important;
 }
@@ -368,48 +409,6 @@ html.is-dark-nav .liquid-nav-tabs .liquid-nav-item-label[data-icon-active] svg {
 
 html.is-dark-nav .liquid-nav-tabs .liquid-nav-item-label:not([data-icon-active]) svg {
   color: #d1d5db !important;
-}
-
-.liquid-nav-selected-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 32;
-  display: flex;
-  align-items: stretch;
-  gap: 0;
-  box-sizing: border-box;
-  padding: 4px 11px;
-  overflow: hidden;
-  pointer-events: none;
-  clip-path: inset(
-    calc(var(--nav-lens-y, 50%) - 1px - var(--nav-lens-h, 0px) / 2)
-    calc(100% - var(--nav-lens-x, 50%) + 1px - var(--nav-lens-w, 0px) / 2)
-    calc(100% - var(--nav-lens-y, 50%) + 1px - var(--nav-lens-h, 0px) / 2)
-    calc(var(--nav-lens-x, 50%) - 1px - var(--nav-lens-w, 0px) / 2)
-    round 9999px
-  );
-}
-
-.liquid-nav-selected-overlay > div {
-  display: flex;
-  flex: 1 1 0%;
-  min-width: 0;
-  align-items: center;
-  justify-content: center;
-}
-
-.liquid-nav-selected-overlay .liquid-nav-item-label,
-.liquid-nav-selected-overlay .liquid-nav-item-label > span {
-  color: #111111 !important;
-}
-
-.liquid-nav-selected-overlay .liquid-nav-item-label > span {
-  font-weight: 600 !important;
-}
-
-html.is-dark-nav .liquid-nav-selected-overlay .liquid-nav-item-label,
-html.is-dark-nav .liquid-nav-selected-overlay .liquid-nav-item-label > span {
-  color: #ffffff !important;
 }
 
 /* Keep main content clear of the floating dock. */
