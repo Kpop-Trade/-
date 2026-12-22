@@ -138,6 +138,16 @@
   font-size: 20px;
   line-height: 1;
 }
+.go-bank-head .go-campaign-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+}
+.go-bank-head .go-campaign-share[hidden] { display: none; }
+.go-campaign-share svg { width: 18px; height: 18px; }
 .go-bank-body {
   flex: 1;
   min-height: 0;

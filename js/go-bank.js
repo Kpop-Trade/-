@@ -3032,6 +3032,38 @@ function updateGoCampaignUrl(campaignId) {
   else url.searchParams.delete("go");
   window.history.replaceState(window.history.state, "", url);
 }
+window.copyGoCampaignLink = async () => {
+  if (!activeCampaignId || !campaign || campaign.deleted === true || campaign.deletedAt) {
+    window.showToast?.("募集リンクを取得できませんでした", "error");
+    return;
+  }
+  const url = new URL("https://mybias.jp/");
+  url.searchParams.set("go", activeCampaignId);
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url.href);
+    } else {
+      const field = document.createElement("textarea");
+      field.value = url.href;
+      field.setAttribute("readonly", "");
+      field.style.position = "fixed";
+      field.style.opacity = "0";
+      document.body.appendChild(field);
+      let copied;
+      try {
+        field.select();
+        copied = document.execCommand("copy");
+      } finally {
+        field.remove();
+      }
+      if (!copied) throw new Error("コピーに失敗しました");
+    }
+    window.showToast?.("募集リンクをコピーしました", "success");
+  } catch (error) {
+    console.error("GO campaign link copy failed", error);
+    window.showToast?.("募集リンクをコピーできませんでした", "error");
+  }
+};
 async function openSheet(requestedCampaignId = CAMPAIGN_ID, preview = null) {
   const campaignId = String(requestedCampaignId || CAMPAIGN_ID);
   if (!/^[A-Za-z0-9_-]{1,120}$/.test(campaignId)) {
@@ -3039,6 +3071,8 @@ async function openSheet(requestedCampaignId = CAMPAIGN_ID, preview = null) {
     return;
   }
   updateGoCampaignUrl(campaignId);
+  const shareButton = document.getElementById("go-campaign-share");
+  if (shareButton) shareButton.hidden = true;
   const requestId = ++campaignSelectionRequest;
   const changedCampaign = activeCampaignId !== campaignId;
   const shouldWatchCampaign = changedCampaign || !campaign;
@@ -3079,6 +3113,7 @@ async function openSheet(requestedCampaignId = CAMPAIGN_ID, preview = null) {
     return;
   }
   campaign = selectedCampaign;
+  if (shareButton) shareButton.hidden = !(selectedCampaign.type === "official" || campaignId === CAMPAIGN_ID);
   roundInventory = null;
   roundInventoryError = "";
   if (changedCampaign) syncCartForCurrentCampaign();
