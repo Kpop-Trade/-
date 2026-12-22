@@ -6777,6 +6777,53 @@ exports.createOfficialGoOrder = onCall(async (request) => {
   return result;
 });
 
+exports.requestOfficialGoOrderBundle = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "ログインが必要です");
+  const orderIds = request.data?.orderIds;
+  if (!Array.isArray(orderIds) || orderIds.length < 2 || orderIds.length > 20
+    || orderIds.some((id) => typeof id !== "string" || !id.trim() || id.length > 128 || id.includes("/"))
+    || new Set(orderIds).size !== orderIds.length) {
+    throw new HttpsError("invalid-argument", "同梱申請する注文を2～20件選択してください");
+  }
+
+  const orderRefs = orderIds.map((id) => db.doc(`goOrders/${id}`));
+  const suspensionRef = db.doc(`suspensions/${uid}`);
+  const bundleRequest = {
+    groupKey: `req_${Date.now()}_${randomUUID()}`,
+    orderIds,
+    status: "pending",
+    requestedAt: FV.serverTimestamp(),
+    requestedBy: uid
+  };
+  await db.runTransaction(async (transaction) => {
+    const snapshots = await transaction.getAll(suspensionRef, ...orderRefs);
+    if (snapshots[0].exists) {
+      throw new HttpsError("permission-denied", "このアカウントでは同梱申請できません");
+    }
+    const orders = snapshots.slice(1);
+    const blockedStatuses = new Set(["cancelled", "expired", "refunded", "refund_pending", "shipped", "completed"]);
+    const blockedByExport = (order) => !!(
+      order.csvExportedAt || order.csvExportBatchId || order.shippingLabelCreatedAt
+      || order.shippingLabelMemo || order.clickpostExported === true
+    );
+    for (const snapshot of orders) {
+      if (!snapshot.exists || snapshot.data()?.uid !== uid) {
+        throw new HttpsError("permission-denied", "選択した注文を確認できません");
+      }
+      const order = snapshot.data();
+      if (blockedStatuses.has(order.status) || order.trackingNumber || blockedByExport(order)) {
+        throw new HttpsError("failed-precondition", "未発送かつクリックポスト未書き出しの注文だけ同梱申請できます");
+      }
+      if (["pending", "approved"].includes(order.bundleRequest?.status)) {
+        throw new HttpsError("failed-precondition", "申請中または承認済みの注文が含まれています");
+      }
+    }
+    orderRefs.forEach((ref) => transaction.update(ref, { bundleRequest }));
+  });
+  return { groupKey: bundleRequest.groupKey, orderIds };
+});
+
 exports.updateOfficialGoOrderStatus = onCall(async (request) => {
   const orderId = String(request.data?.orderId || "").trim();
   const nextStatus = String(request.data?.status || "");

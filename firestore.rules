@@ -3011,6 +3011,7 @@ service cloud.firestore {
             'receiptEmailError', 'receiptEmailSendingAt', 'shippingLabelCreatedAt',
             'shippingLabelMemo', 'trackingNumber', 'shippedAt', 'shipmentGroupId',
             'shipmentGroupManual', 'shipmentAddressOrderId',
+            'bundleRequest',
             'csvExportedAt', 'csvExportBatchId', 'shippingEmailSentAt',
             'shippingEmailTo', 'shippingEmailError', 'shippingEmailSendingAt'
           ])
@@ -3066,6 +3067,22 @@ service cloud.firestore {
           && (!data.keys().hasAny(['shippingEmailError'])
             || (data.shippingEmailError is string && data.shippingEmailError.size() <= 200))
           && (!data.keys().hasAny(['shippingEmailSendingAt']) || data.shippingEmailSendingAt is timestamp)
+          && (!data.keys().hasAny(['bundleRequest']) || (
+            data.bundleRequest is map
+            && data.bundleRequest.keys().hasOnly([
+              'groupKey', 'orderIds', 'status', 'requestedAt', 'requestedBy'
+            ])
+            && data.bundleRequest.groupKey is string
+            && data.bundleRequest.groupKey.size() > 0
+            && data.bundleRequest.groupKey.size() <= 160
+            && !data.bundleRequest.groupKey.matches('.*[/].*')
+            && data.bundleRequest.orderIds is list
+            && data.bundleRequest.orderIds.size() >= 2
+            && data.bundleRequest.orderIds.size() <= 20
+            && data.bundleRequest.status in ['pending', 'approved', 'rejected']
+            && data.bundleRequest.requestedAt is timestamp
+            && data.bundleRequest.requestedBy is string
+          ))
           && (!data.keys().hasAny(['shippingLabelCreatedAt']) || (
             data.shippingLabelCreatedAt is timestamp
             && data.keys().hasAll(['shippingLabelMemo'])

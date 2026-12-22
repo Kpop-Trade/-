@@ -1954,7 +1954,16 @@ function buyerOrderListCardHtml(order) {
   const photo = orderPhoto(order);
   const orderCode = order.orderCode || order.id;
   const items = (order.items || []).map((item) => `${esc(item.memberName || "メンバー")}×${esc(item.qty)}`).join("、");
-  return `<button type="button" class="go-order-list-card${orderStatusClass(order.status) === "is-muted" ? " is-muted" : ""}" data-go-order-open="${esc(order.id)}" data-order="${esc(order.id)}">
+  const canRequestBundle = buyerCanRequestBundle(order);
+  const requestStatus = {
+    pending: "同梱申請中",
+    approved: "同梱申請承認済み",
+    rejected: "前回の同梱申請は却下されました"
+  }[order.bundleRequest?.status] || "";
+  return `<article class="go-order-bundle-choice">
+    ${canRequestBundle ? `<label class="go-order-bundle-select"><input type="checkbox" data-bundle-select="${esc(order.id)}" ${selectedBundleOrderIds.has(order.id) ? "checked" : ""}><span>同梱申請に含める</span></label>` : ""}
+    ${requestStatus ? `<p class="go-order-bundle-status" role="status">${requestStatus}</p>` : ""}
+    <button type="button" class="go-order-list-card${orderStatusClass(order.status) === "is-muted" ? " is-muted" : ""}" data-go-order-open="${esc(order.id)}" data-order="${esc(order.id)}">
     ${photo ? `<img class="go-order-list-thumb" src="${esc(photo)}" alt="" loading="lazy" decoding="async">` : `<span class="go-order-list-thumb is-empty" aria-hidden="true"></span>`}
     <span class="go-order-list-copy">
       <strong class="go-order-code">${esc(orderCode)}</strong>
@@ -1963,7 +1972,60 @@ function buyerOrderListCardHtml(order) {
       <span class="go-order-list-bottom"><strong>${yen(order.totalAmount)}</strong><span class="go-bank-status ${orderStatusClass(order.status)}">${esc(STATUS_LABEL[order.status] || order.status)}</span></span>
     </span>
     <span class="go-order-list-chevron" aria-hidden="true">›</span>
-  </button>`;
+    </button>
+  </article>`;
+}
+const BUNDLE_REQUEST_BLOCKED_STATUSES = new Set([
+  "cancelled", "expired", "refunded", "refund_pending", "shipped", "completed"
+]);
+let selectedBundleOrderIds = new Set();
+let bundleSelectionOwnerUid = "";
+function buyerCanRequestBundle(order) {
+  return !BUNDLE_REQUEST_BLOCKED_STATUSES.has(order?.status)
+    && !order?.trackingNumber
+    && !order?.csvExportedAt
+    && !order?.csvExportBatchId
+    && !order?.shippingLabelCreatedAt
+    && !order?.shippingLabelMemo
+    && order?.clickpostExported !== true
+    && !["pending", "approved"].includes(order?.bundleRequest?.status);
+}
+async function submitBuyerBundleRequest() {
+  const button = body().querySelector("[data-bundle-request]");
+  const orderIds = [...selectedBundleOrderIds];
+  if (!button || button.disabled || orderIds.length < 2) return;
+  button.disabled = true;
+  button.textContent = "申請中…";
+  try {
+    await httpsCallable(getFunctions(getApp(), "asia-northeast1"), "requestOfficialGoOrderBundle")({ orderIds });
+    selectedBundleOrderIds.clear();
+    clearBuyerOrderCaches(uid());
+    window.showToast?.("同梱申請を送信しました", "success");
+    await renderMyOrders("", buyerOrderViewMode);
+  } catch (error) {
+    console.error("GO bundle request failed:", error?.code || error);
+    const errorEl = body().querySelector("[data-bundle-request-error]");
+    if (errorEl) errorEl.textContent = error?.message || "同梱申請を送信できませんでした。注文状態を確認して再度お試しください。";
+    window.showToast?.("同梱申請を送信できませんでした", "error");
+    button.disabled = false;
+    button.textContent = "選択した注文を同梱申請する";
+  }
+}
+function bindBundleRequestControls(orders, orderMode) {
+  body().querySelectorAll("[data-bundle-select]").forEach((checkbox) => {
+    checkbox.onchange = () => {
+      const orderId = checkbox.getAttribute("data-bundle-select") || "";
+      if (checkbox.checked && selectedBundleOrderIds.size >= 20) {
+        checkbox.checked = false;
+        window.showToast?.("同梱申請は一度に20件までです", "info");
+        return;
+      }
+      if (checkbox.checked) selectedBundleOrderIds.add(orderId);
+      else selectedBundleOrderIds.delete(orderId);
+      renderBuyerOrderList(orders, orderMode);
+    };
+  });
+  body().querySelector("[data-bundle-request]")?.addEventListener("click", submitBuyerBundleRequest);
 }
 function orderProgressIndex(status) {
   if (COMPLETED_ORDER_STATUSES.has(status)) return 3;
@@ -2036,6 +2098,11 @@ function buyerOrderDetailHtml(order, refundBank, orderMode, trackingOrder) {
   </section>`;
 }
 function renderBuyerOrderList(orders, orderMode) {
+  const ownerUid = uid();
+  if (bundleSelectionOwnerUid !== ownerUid) {
+    selectedBundleOrderIds.clear();
+    bundleSelectionOwnerUid = ownerUid;
+  }
   const activeOrders = orders.filter((order) => ACTIVE_ORDER_STATUSES.has(order.status));
   const emailOrder = activeOrders.find((order) => !["cancelled", "refunded"].includes(order.status));
   let visibleOrders = orderMode === "active" ? activeOrders : orders;
@@ -2044,6 +2111,16 @@ function renderBuyerOrderList(orders, orderMode) {
   } else if (orderMode === "history" && orderHistoryFilter === "cancelled") {
     visibleOrders = visibleOrders.filter((order) => CANCELLED_ORDER_STATUSES.has(order.status));
   }
+  const eligibleOrderIds = new Set(visibleOrders.filter(buyerCanRequestBundle).map((order) => order.id));
+  selectedBundleOrderIds = new Set([...selectedBundleOrderIds].filter((orderId) => eligibleOrderIds.has(orderId)));
+  const bundleControls = orderMode === "active" && eligibleOrderIds.size >= 2
+    ? `<section class="go-order-bundle-request">
+        <p>未発送・クリックポスト未書き出しの注文を2～20件選ぶと、同梱を申請できます。</p>
+        <p class="go-order-bundle-count">選択中：${selectedBundleOrderIds.size}件</p>
+        <button type="button" class="go-bank-submit" data-bundle-request ${selectedBundleOrderIds.size < 2 ? "disabled" : ""}>選択した注文を同梱申請する</button>
+        <p class="go-bank-error" data-bundle-request-error role="alert"></p>
+      </section>`
+    : "";
   const filters = orderMode === "history" ? `<div class="go-order-history-filters" role="tablist" aria-label="購入履歴の絞り込み">
     <button type="button" role="tab" aria-selected="${orderHistoryFilter === "all"}" class="${orderHistoryFilter === "all" ? "is-active" : ""}" data-history-filter="all">すべて</button>
     <button type="button" role="tab" aria-selected="${orderHistoryFilter === "completed"}" class="${orderHistoryFilter === "completed" ? "is-active" : ""}" data-history-filter="completed">完了</button>
@@ -2052,7 +2129,7 @@ function renderBuyerOrderList(orders, orderMode) {
   const empty = orderMode === "active"
     ? `<div class="go-order-empty"><p>進行中の注文はありません。</p><button type="button" class="go-bank-submit" data-open-order-history>購入履歴を見る</button></div>`
     : `<div class="go-order-empty"><p>${orderHistoryFilter === "all" ? "購入履歴はありません。" : "該当する注文はありません。"}</p></div>`;
-  body().innerHTML = `${filters}${visibleOrders.length ? visibleOrders.map(buyerOrderListCardHtml).join("") : empty}
+  body().innerHTML = `${filters}${bundleControls}${visibleOrders.length ? visibleOrders.map(buyerOrderListCardHtml).join("") : empty}
     ${visibleOrders.length ? `<p class="go-order-domestic-note">税込・送料込・※日本国内のみ</p>` : ""}
     ${orderMode === "active" && emailOrder ? buyerReceiptEmailHtml(emailOrder) : ""}`;
   body().querySelectorAll("[data-go-order-open]").forEach((button) => {
@@ -2065,6 +2142,7 @@ function renderBuyerOrderList(orders, orderMode) {
     };
   });
   body().querySelector("[data-open-order-history]")?.addEventListener("click", openPurchaseHistory);
+  bindBundleRequestControls(orders, orderMode);
   bindReceiptEmailControls();
 }
 function bindReceiptEmailControls() {
