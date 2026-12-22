@@ -8,6 +8,7 @@ const admin = require("firebase-admin");
 const { randomUUID, randomInt, createHash } = require("crypto");
 const { buildGoShippingEmail } = require("./go-shipping-email");
 const { allocateAutoGoMember } = require("./auto-go-member-allocation");
+const { DEFAULT_INITIAL_SLOTS_PER_MEMBER, goCurrentRound } = require("./go-round-inventory");
 // Admin SDK の Storage は GCS 実バケット名（通常 *.appspot.com）を使う
 admin.initializeApp({
   storageBucket: "illit-7ecd4.appspot.com"
@@ -6617,16 +6618,6 @@ function writeGoInventory(transaction, inventory, counts, campaignId) {
   });
 }
 
-function goCurrentRound(counts, members) {
-  const ids = members.map((member) => member.id);
-  const round = ids.length ? Math.min(...ids.map((id) => Math.max(0, Number(counts[id]) || 0))) + 1 : 1;
-  return {
-    round,
-    counts: Object.fromEntries(ids.map((id) => [id, Math.max(0, Number(counts[id]) || 0)])),
-    remainingMembers: ids.filter((id) => (Number(counts[id]) || 0) < round).length
-  };
-}
-
 exports.getGoRoundStatus = onCall(async (request) => {
   const campaignId = String(request.data?.campaignId || "official");
   if (!goCampaignIdIsValid(campaignId)) throw new HttpsError("invalid-argument", "募集が見つかりません");
@@ -6643,7 +6634,11 @@ exports.getGoRoundStatus = onCall(async (request) => {
     if (!members.length) return { round: 1, counts: {}, remainingMembers: 0 };
     const inventory = await readGoInventory(transaction, campaignId, members.map((member) => member.id));
     if (inventory.revision === 0) writeGoInventory(transaction, inventory, inventory.counts, campaignId);
-    return goCurrentRound(inventory.counts, members);
+    return goCurrentRound(
+      inventory.counts,
+      members,
+      campaign.initialSlotsPerMember ?? DEFAULT_INITIAL_SLOTS_PER_MEMBER
+    );
   });
 });
 
@@ -6761,10 +6756,14 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       };
     });
     const inventory = await readGoInventory(transaction, campaignId, members.map((member) => member.id));
-    const status = goCurrentRound(inventory.counts, members);
+    const status = goCurrentRound(
+      inventory.counts,
+      members,
+      campaign.initialSlotsPerMember ?? DEFAULT_INITIAL_SLOTS_PER_MEMBER
+    );
     for (const item of items) {
-      if (inventory.counts[item.memberId] !== status.round - 1) {
-        throw new HttpsError("failed-precondition", "このメンバーは次の枠待ちです。全員に1枚ずつ行き渡ると購入できます。");
+      if (inventory.counts[item.memberId] >= status.round) {
+        throw new HttpsError("failed-precondition", "このメンバーの枠は現在満員です。全メンバー分が埋まると次の枠が開放されます。");
       }
     }
     const itemCount = items.reduce((sum, item) => sum + item.qty, 0);

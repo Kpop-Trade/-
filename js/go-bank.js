@@ -25,6 +25,7 @@ const STATUS_LABEL = {
   completed: "完了"
 };
 const MEMBERS = ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"];
+const DEFAULT_INITIAL_SLOTS_PER_MEMBER = 3;
 const RECEIPT_EMAIL_MISSING = "メールアドレス未登録";
 const CHECKOUT_SHIPPING_TIMEOUT_MS = 10000;
 const ROUND_INVENTORY_TIMEOUT_MS = 5000;
@@ -373,9 +374,16 @@ function offeredMembers() {
 function roundState() {
   const members = offeredMembers();
   const counts = hasRoundInventory() ? roundInventory.counts : {};
-  const round = members.length
-    ? Math.min(...members.map((member) => Math.max(0, Number(counts[member.id]) || 0))) + 1
+  const configuredInitialSlots = Number(campaign?.initialSlotsPerMember);
+  const initialSlots = Number.isSafeInteger(configuredInitialSlots) && configuredInitialSlots > 0
+    ? configuredInitialSlots
+    : DEFAULT_INITIAL_SLOTS_PER_MEMBER;
+  const fallbackRound = members.length
+    ? Math.max(initialSlots, Math.min(...members.map((member) => Math.max(0, Number(counts[member.id]) || 0))) + 1)
     : 1;
+  const round = Number.isSafeInteger(roundInventory?.round) && roundInventory.round > 0
+    ? roundInventory.round
+    : fallbackRound;
   return {
     round,
     counts,
@@ -394,7 +402,7 @@ function memberAvailable(memberId) {
   if (roundInventoryLoading) return false;
   if (!hasRoundInventory() || roundInventoryError) return campaignAccepting();
   const state = roundState();
-  return (Number(state.counts[String(memberId)]) || 0) === state.round - 1;
+  return (Number(state.counts[String(memberId)]) || 0) < state.round;
 }
 function lineName(member) {
   const name = member?.name || member?.memberName || "";
