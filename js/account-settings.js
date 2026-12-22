@@ -1,1 +1,4 @@
-LOAD_FROM_FILE_FAILED_IF_YOU_SEE_THIS
+(function () {
+  const PREFECTURES = ["北海道"];
+  console.log("test-restore-marker-v2");
+})();
