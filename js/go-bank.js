@@ -2059,7 +2059,7 @@ function buyerOrderListCardHtml(order) {
     rejected: "前回の同梱申請は却下されました"
   }[order.bundleRequest?.status] || "";
   return `<article class="go-order-bundle-choice${buyerBundleSelectionMode && canRequestBundle ? " is-selecting" : ""}${selectedBundleOrderIds.has(order.id) ? " is-selected" : ""}">
-    ${buyerBundleSelectionMode && canRequestBundle ? `<label class="go-order-bundle-select"><input type="checkbox" data-bundle-select="${esc(order.id)}" aria-label="同梱申請に含める" ${selectedBundleOrderIds.has(order.id) ? "checked" : ""}></label>` : ""}
+    ${buyerBundleSelectionMode && canRequestBundle ? `<label class="go-order-bundle-select"><input type="checkbox" data-bundle-select="${esc(order.id)}" aria-label="同梱申請に含める" ${selectedBundleOrderIds.has(order.id) ? "checked" : ""}><span class="go-order-bundle-checkbox" aria-hidden="true"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" fill="none"><path d="m5 12 4 4L19 6"/></svg></span></label>` : ""}
     ${requestStatus ? `<p class="go-order-bundle-status" role="status">${requestStatus}</p>` : ""}
     <button type="button" class="go-order-list-card${orderStatusClass(order.status) === "is-muted" ? " is-muted" : ""}" data-go-order-open="${esc(order.id)}" data-order="${esc(order.id)}">
       ${photo ? `<img class="go-order-list-thumb" src="${esc(photo)}" alt="" loading="lazy" decoding="async">` : `<span class="go-order-list-thumb is-empty" aria-hidden="true"></span>`}

@@ -1334,34 +1334,54 @@ body.is-dark-nav #go-bank-modal.is-orders .go-bank-body { background: #F5F6F8; }
 }
 #go-bank-modal.is-orders .go-order-bundle-choice.is-selected { border-color: #9ca3af; }
 #go-bank-modal.is-orders .go-order-bundle-select {
-  display: grid;
+  position: relative;
+  display: inline-flex;
   width: 22px;
   height: 34px;
-  place-items: center;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 #go-bank-modal.is-orders .go-order-bundle-select input {
-  display: grid;
-  width: 19px;
-  height: 19px;
+  position: absolute;
+  width: 22px;
+  height: 22px;
   margin: 0;
   appearance: none;
-  place-items: center;
+  opacity: 0;
+  cursor: pointer;
+}
+#go-bank-modal.is-orders .go-order-bundle-checkbox {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   border: 1.5px solid #c5cad3;
   border-radius: 50%;
   background: #fff;
-  cursor: pointer;
+  color: #fff;
+  line-height: 1;
+  pointer-events: none;
 }
-#go-bank-modal.is-orders .go-order-bundle-select input:checked { border-color: #172033; background: #172033; }
-#go-bank-modal.is-orders .go-order-bundle-select input:checked::after {
-  width: 5px;
-  height: 9px;
-  border: solid #fff;
-  border-width: 0 2px 2px 0;
-  content: "";
-  transform: translateY(-1px) rotate(45deg);
+#go-bank-modal.is-orders .go-order-bundle-checkbox svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+  opacity: 0;
 }
-#go-bank-modal.is-orders .go-order-bundle-select input:focus-visible { outline: 3px solid rgba(23, 32, 51, .2); outline-offset: 2px; }
+#go-bank-modal.is-orders .go-order-bundle-select input:checked + .go-order-bundle-checkbox {
+  border-color: #172033;
+  background: #172033;
+}
+#go-bank-modal.is-orders .go-order-bundle-select input:checked + .go-order-bundle-checkbox svg { opacity: 1; }
+#go-bank-modal.is-orders .go-order-bundle-select input:focus-visible + .go-order-bundle-checkbox {
+  outline: 3px solid rgba(23, 32, 51, .2);
+  outline-offset: 2px;
+}
 #go-bank-modal.is-orders .go-order-bundle-status { grid-column: 1 / -1; margin: 0 0 5px; color: #667085; font-size: 11px; font-weight: 600; }
 #go-bank-modal.is-orders .go-order-list-card {
   display: grid;
