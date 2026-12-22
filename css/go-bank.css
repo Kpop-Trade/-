@@ -322,15 +322,21 @@
 .go-shop-loading-line.is-short { width: 62%; }
 @keyframes go-shop-loading-spin { to { transform: rotate(360deg); } }
 .go-order-load-error {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
   padding: 12px 0;
   color: #be123c;
   font-size: 12px;
 }
-.go-order-load-error .go-bank-textbtn { flex: 0 0 auto; }
+.go-order-load-error .go-bank-textbtn {
+  width: auto;
+  min-width: max-content;
+  padding: 0 12px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
 .go-clickpost-tools {
   margin-top: 12px;
   padding: 12px;
