@@ -834,6 +834,15 @@ void consumePendingXOauthCallback();
       const linkK = n.link && n.link.k;
       const targetType = n.target && n.target.type;
       const blob = String((n.type || "") + " " + (n.title || "") + " " + (n.text || ""));
+      const goOrderTypes = ["go", "go_order", "order"];
+      const isAdminNotification = linkK === "admin" || targetType === "admin" || n.type === "admin";
+      if (isAdminNotification) return "notice";
+      if (
+        goOrderTypes.includes(String(linkK || "").toLowerCase()) ||
+        goOrderTypes.includes(String(targetType || "").toLowerCase()) ||
+        goOrderTypes.includes(String(n.type || "").toLowerCase()) ||
+        /\bGO-[A-Z0-9]{4,}\b/i.test(blob)
+      ) return "notice";
       if (linkK === "autogo" || targetType === "autogo" || /auto[\s_-]?go|group[\s_-]?buy|共同\s*購入/i.test(blob)) return "autogo";
       if (n.category === "campaign" || /キャンペーン|campaign/i.test(blob)) return "campaign";
       if (n.category === "trade" || n.category === "notice" || n.category === "autogo") return n.category;
@@ -2494,6 +2503,26 @@ window.triggerHeartPop = function(button) {
       await markOneNotificationRead(n);
       const cat = notifCategory(n);
       const t = n.target || (n.link && n.link.k ? { type: n.link.k === "autogo" ? "autogo" : n.link.k, id: n.link.id } : null);
+      const goOrderTypes = ["go", "go_order", "order"];
+      const isAdminNotification = n.link?.k === "admin" || n.target?.type === "admin" || n.type === "admin";
+      const hasGoOrderCode = /\bGO-[A-Z0-9]{4,}\b/i.test(String((n.title || "") + " " + (n.text || "")));
+      const isGoOrderNotification = !isAdminNotification && (
+        goOrderTypes.includes(String(n.link?.k || "").toLowerCase()) ||
+        goOrderTypes.includes(String(n.target?.type || "").toLowerCase()) ||
+        goOrderTypes.includes(String(n.type || "").toLowerCase()) ||
+        hasGoOrderCode
+      );
+      if (isGoOrderNotification) {
+        closeNotificationsModal();
+        const orderId = goOrderTypes.includes(String(n.link?.k || "").toLowerCase())
+          ? n.link.id
+          : goOrderTypes.includes(String(n.target?.type || "").toLowerCase())
+            ? n.target.id
+            : "";
+        if (typeof window.openGoOrderStatus === "function") window.openGoOrderStatus(orderId || "");
+        else window.location.assign("./");
+        return;
+      }
       if (cat === "autogo" || (t && t.type === "autogo")) {
         const poolId = (t && t.id) || (n.link && n.link.id) || "";
         if (poolId && typeof openAutoGoModal === "function") {

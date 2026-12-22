@@ -5490,7 +5490,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261220-profile-identity-cachefix"></script>
   <script src="./js/daily-gacha.js?v=20261220-three-pack"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261222-shop-modal-fast-shipping-fee-labels"></script>
+  <script type="module" src="./js/app-main.js?v=20261222-go-order-notification-routing"></script>
   <script src="./js/x-in-app-browser.js?v=20261219-x-inapp"></script>
   <script type="module" src="./js/go-bank.js?v=20261222-shop-modal-fast-shipping-fee-labels"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261219-x-inapp"></script>
@@ -6540,18 +6540,37 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         ? { type: n.link.k === "autogo" ? "autogo" : n.link.k, id: n.link.id }
         : null);
       const category = n.category || (n.link?.k === "autogo" ? "autogo" : "");
+      const goOrderTypes = ["go", "go_order", "order"];
+      const isAdminNotification = n.link?.k === "admin" || n.target?.type === "admin" || n.type === "admin";
+      const hasGoOrderCode = /\bGO-[A-Z0-9]{4,}\b/i.test(String((n.title || "") + " " + (n.text || "")));
+      const isGoOrderNotification = !isAdminNotification && (
+        goOrderTypes.includes(String(n.link?.k || "").toLowerCase()) ||
+        goOrderTypes.includes(String(n.target?.type || "").toLowerCase()) ||
+        goOrderTypes.includes(String(n.type || "").toLowerCase()) ||
+        hasGoOrderCode
+      );
       // mark read
       if (!n.read) {
         n.read = true;
         userData.notifications = [...userData.notifications];
         saveUserData({ notifications: userData.notifications }).catch(() => {});
-        if ((category === "autogo" || t?.type === "autogo") && currentUser) {
+        if (!isGoOrderNotification && (category === "autogo" || t?.type === "autogo") && currentUser) {
           updateDoc(doc(db, "users", currentUser.uid, "notifications", notifId), { read: true })
             .catch(error => console.warn("Auto-GO notification read update failed:", error?.code || error));
         }
         updateNotifBadge();
       }
       closeNotificationsModal();
+      if (isGoOrderNotification) {
+        const orderId = goOrderTypes.includes(String(n.link?.k || "").toLowerCase())
+          ? n.link.id
+          : goOrderTypes.includes(String(n.target?.type || "").toLowerCase())
+            ? n.target.id
+            : "";
+        if (typeof window.openGoOrderStatus === "function") window.openGoOrderStatus(orderId || "");
+        else window.location.assign("./");
+        return;
+      }
       if (category === "autogo" || t?.type === "autogo") {
         const poolId = String(t?.id || n.link?.id || "");
         if (poolId && typeof window.openAutoGoModal === "function") {

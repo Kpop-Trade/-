@@ -50,9 +50,14 @@ function logResendSkipped(flow, details = {}) {
 }
 
 function inboxCategory({ type, link, text, title }) {
+  const linkType = String(link && link.k || "").toLowerCase();
+  const notificationType = String(type || "").toLowerCase();
+  const blob = `${title || ""} ${text || ""}`;
+  if (linkType === "go" || linkType === "go_order" || linkType === "order"
+    || notificationType === "go_order" || notificationType === "order"
+    || /\bGO-[A-Z0-9]{4,}\b/i.test(blob)) return "notice";
   if (link && link.k === "autogo") return "autogo";
   if ((link && link.k === "trade") || type === "trade") return "trade";
-  const blob = `${title || ""} ${text || ""}`;
   if (/Auto-GO/i.test(blob)) return "autogo";
   return "notice";
 }
