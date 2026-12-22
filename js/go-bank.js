@@ -167,6 +167,12 @@ function campaignBannerText() {
     : `${notice} / ${status}`;
 }
 function checkoutContactCacheKey() { return `${CHECKOUT_CONTACT_KEY}_${uid() || "guest"}`; }
+function normalizeGoXHandle(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return "";
+  const handle = raw.replace(/^@/, "");
+  return /^[A-Za-z0-9_]{1,15}$/.test(handle) ? handle : null;
+}
 function readCheckoutContactCache() {
   try {
     const raw = window.localStorage.getItem(checkoutContactCacheKey());
@@ -187,6 +193,7 @@ async function saveCheckoutContact(form) {
     phone: form.phone,
     transferName: form.transfer,
     contact: form.contact,
+    xHandle: form.xHandle,
     email: form.buyerEmail
   };
   try {
@@ -1437,7 +1444,7 @@ function cachedCheckoutShipping() {
   const addressBook = window.getSelectedAddressShipping?.() || null;
   const addressKeys = new Set(["name", "kana", "zip", "address1", "address2", "phone"]);
   const cached = {};
-  ["name", "kana", "zip", "address1", "address2", "phone", "transferName", "contact"].forEach((key) => {
+  ["name", "kana", "zip", "address1", "address2", "phone", "transferName", "contact", "xHandle"].forEach((key) => {
     const fromBook = addressBook && addressKeys.has(key) && Object.prototype.hasOwnProperty.call(addressBook, key);
     const value = fromBook
       ? addressBook[key]
@@ -1446,6 +1453,7 @@ function cachedCheckoutShipping() {
         : shipping[key] || profile[key] || "";
     cached[key] = String(value ?? "");
   });
+  cached.xHandle = normalizeGoXHandle(cached.xHandle) || "";
   cached.email = String(local.email || local.buyerEmail || profile.email || profile.buyerEmail || data.email || authEmail()).trim();
   return cached;
 }
@@ -1493,6 +1501,7 @@ function refreshCheckoutShipping() {
       phone: "go-phone",
       transferName: "go-transfer",
       contact: "go-contact",
+      xHandle: "go-x-handle",
       email: "go-receipt-email"
     };
     const shippingKeys = new Set(["name", "kana", "zip", "address1", "address2", "phone"]);
@@ -1506,7 +1515,7 @@ function refreshCheckoutShipping() {
           : Object.prototype.hasOwnProperty.call(local, key)
             ? local[key]
             : saved[key] || (key === "email" ? local.buyerEmail || authEmail() : "");
-      input.value = String(value);
+      input.value = key === "xHandle" ? (normalizeGoXHandle(value) || "") : String(value);
       input.dataset.checkoutSeed = input.value;
     });
     if (status) {
@@ -1620,6 +1629,9 @@ function renderForm(shipping) {
     <label class="go-bank-label">連絡先（X ID またはメール）</label>
     <input id="go-contact" maxlength="80" value="${esc(shipping.contact || "")}" placeholder="@example または mail@example.com" autocomplete="email">
     <p id="go-err-contact" class="go-bank-error"></p>
+    <label class="go-bank-label" for="go-x-handle">X（旧Twitter）ID（連絡用・任意）</label>
+    <input id="go-x-handle" maxlength="16" value="${esc(shipping.xHandle || "")}" placeholder="@mybias_user" autocapitalize="off" spellcheck="false" autocomplete="off">
+    <p id="go-err-x-handle" class="go-bank-error"></p>
     <label class="go-bank-label">購入明細の受け取り用メールアドレス</label>
     <input id="go-receipt-email" type="email" maxlength="254" value="${esc(shipping.email || authEmail())}" placeholder="mail@example.com" autocomplete="email" required>
     <p class="go-bank-muted">入金確認後、購入明細をこのアドレスへ送信します。</p>
@@ -1637,7 +1649,7 @@ function renderForm(shipping) {
   [
     ["name", "go-name"], ["kana", "go-kana"], ["zip", "go-zip"],
     ["address1", "go-address1"], ["address2", "go-address2"], ["phone", "go-phone"],
-    ["transferName", "go-transfer"], ["contact", "go-contact"], ["email", "go-receipt-email"]
+    ["transferName", "go-transfer"], ["contact", "go-contact"], ["xHandle", "go-x-handle"], ["email", "go-receipt-email"]
   ].forEach(([, id]) => {
     const input = document.getElementById(id);
     if (input) input.dataset.checkoutSeed = input.value;
@@ -1761,6 +1773,7 @@ function goFormReady() {
     const phone = document.getElementById("go-phone")?.value.trim();
     const transfer = document.getElementById("go-transfer")?.value.trim();
     const contact = document.getElementById("go-contact")?.value.trim();
+    const xHandle = normalizeGoXHandle(document.getElementById("go-x-handle")?.value);
     const receiptEmail = document.getElementById("go-receipt-email")?.value.trim();
     const items = totals().items;
     const itemsOk = items.length > 0 && items.every((item) => memberAvailable(item.memberId));
@@ -1771,7 +1784,7 @@ function goFormReady() {
     const agreements = ["go-agree-payment", "go-agree-cancel", "go-agree-terms", "go-agree-cancel-policy"];
     if (!isPayPay) agreements.push("go-agree-fee");
     const agreed = agreements.every((id) => document.getElementById(id)?.checked);
-    return !!(name && katakana(kana) && zipOk(zip) && address1 && phone && transferOk && paypayInfoOk && contact && validEmail(receiptEmail) && itemsOk && agreed);
+    return !!(name && katakana(kana) && zipOk(zip) && address1 && phone && transferOk && paypayInfoOk && contact && xHandle !== null && validEmail(receiptEmail) && itemsOk && agreed);
   } catch (_) {
     return false;
   }
@@ -1806,6 +1819,7 @@ function validate() {
   const phone = document.getElementById("go-phone").value.trim();
   const transfer = document.getElementById("go-transfer").value.trim();
   const contact = document.getElementById("go-contact").value.trim();
+  const xHandle = normalizeGoXHandle(document.getElementById("go-x-handle").value);
   const buyerEmail = document.getElementById("go-receipt-email").value.trim();
   const paypayLink = document.getElementById("go-checkout-paypay-link").value.trim();
   const paypaySenderName = document.getElementById("go-checkout-paypay-sender").value.trim();
@@ -1825,6 +1839,7 @@ function validate() {
   fail("go-err-paypay-sender", !isPayPay || paypaySenderName.length <= 80
     ? "" : "PayPay表示名 / 取引メモは80文字以内で入力してください");
   fail("go-err-contact", contact ? "" : "X ID またはメールアドレスを入力してください");
+  fail("go-err-x-handle", xHandle !== null ? "" : "X IDは英数字とアンダースコアで15文字以内で入力してください");
   fail("go-err-receipt-email", validEmail(buyerEmail) ? "" : "購入明細を受け取るメールアドレスを正しく入力してください");
   const selected = totals().items;
   const hasWaitingMember = selected.some((item) => !memberAvailable(item.memberId));
@@ -1837,7 +1852,7 @@ function validate() {
   if (!isPayPay) agreements.push("go-agree-fee");
   const agreed = agreements.every((id) => document.getElementById(id).checked);
   fail("go-err-agree", agreed ? "" : "注意事項への同意が必要です");
-  return ok ? { name, kana, zip, address1, address2: document.getElementById("go-address2").value.trim(), phone, transfer, contact, buyerEmail, paymentMethod: checkoutPaymentMethod, paypayLink, paypaySenderName, sync: document.getElementById("go-sync").checked } : null;
+  return ok ? { name, kana, zip, address1, address2: document.getElementById("go-address2").value.trim(), phone, transfer, contact, xHandle, buyerEmail, paymentMethod: checkoutPaymentMethod, paypayLink, paypaySenderName, sync: document.getElementById("go-sync").checked } : null;
 }
 
 async function submitOrder() {
@@ -1874,6 +1889,7 @@ async function submitOrder() {
       paymentMethod: form.paymentMethod,
       paypayLink: form.paypayLink,
       paypaySenderName: form.paypaySenderName,
+      xHandle: form.xHandle,
       agreed: true,
       contact: { contact: form.contact, buyerEmail: form.buyerEmail },
       shipping: {

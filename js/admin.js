@@ -125,14 +125,14 @@ async function waitForLegacyApp(version, tool) {
 async function loadGoAdminEmbed() {
   if (!goAdminLoadPromise) {
     goAdminLoadPromise = (async () => {
-      const response = await fetch("./go-admin.html?v=20261222-campaign-share-links", { credentials: "same-origin" });
+      const response = await fetch("./go-admin.html?v=20261223-go-order-x-handle", { credentials: "same-origin" });
       if (!response.ok) throw new Error(`共同購入管理を読み込めませんでした (${response.status})`);
       const source = new DOMParser().parseFromString(await response.text(), "text/html");
       const appElement = source.querySelector("main#app");
       const dialog = source.querySelector("dialog#tracking-dialog");
       if (!appElement || !dialog) throw new Error("管理画面のコンテンツが見つかりません");
       goShell.replaceChildren(appElement, dialog);
-      await import("./go-admin-page.js?v=20261223-paypay-checkout-report-campaign-share-links");
+      await import("./go-admin-page.js?v=20261223-go-order-x-handle");
     })().catch((error) => {
       goAdminLoadPromise = null;
       throw error;
