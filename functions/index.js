@@ -6521,8 +6521,18 @@ function goPayPayPayload(payment) {
     paypayDisplayName: String(data.paypayDisplayName || "").trim(),
     paypayQrUrl: String(data.paypayQrUrl || "").trim(),
     paypayReceiveUrl: String(data.paypayReceiveUrl || "").trim(),
-    paypayNote: String(data.paypayNote || "※PayPayマネーのみ対応（マネーライト不可）。送金リンクを下のフォームから報告してください").trim()
+    paypayNote: String(data.paypayNote || "※PayPayマネーのみ対応（マネーライト不可）。").trim()
   };
+}
+
+function isGoPayPayUrl(value) {
+  try {
+    const url = new URL(String(value || ""));
+    return url.protocol === "https:"
+      && (url.hostname === "paypay.ne.jp" || url.hostname.endsWith(".paypay.ne.jp"));
+  } catch (_) {
+    return false;
+  }
 }
 
 const GO_ROUND_ACTIVE_STATUSES = new Set([
@@ -6692,7 +6702,16 @@ exports.createOfficialGoOrder = onCall(async (request) => {
   }
   const shipping = request.data?.shipping || {};
   const contact = request.data?.contact || {};
+  const paypayLink = typeof request.data?.paypayLink === "string" ? request.data.paypayLink.trim() : "";
+  const paypaySenderName = typeof request.data?.paypaySenderName === "string" ? request.data.paypaySenderName.trim() : "";
   const requiredShipping = ["name", "kana", "zip", "address1", "phone"];
+  if (paymentMethod === "paypay" && ((request.data?.paypayLink != null && typeof request.data.paypayLink !== "string")
+    || (request.data?.paypaySenderName != null && typeof request.data.paypaySenderName !== "string")
+    || paypayLink.length > 1000
+    || (paypayLink && !isGoPayPayUrl(paypayLink))
+    || paypaySenderName.length > 80)) {
+    throw new HttpsError("invalid-argument", "PayPay送金情報を確認してください");
+  }
   if (requiredShipping.some((key) => typeof shipping[key] !== "string" || !shipping[key].trim())
     || shipping.name.trim().length > 100
     || shipping.kana.trim().length > 100
@@ -6813,6 +6832,11 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       createdAt: now,
       updatedAt: now
     };
+    if (paymentMethod === "paypay") {
+      if (paypayLink) order.paypayLink = paypayLink;
+      if (paypaySenderName) order.paypaySenderName = paypaySenderName;
+      if (paypayLink || paypaySenderName) order.paymentReportedAt = now;
+    }
     const nextCounts = { ...inventory.counts };
     items.forEach((item) => { nextCounts[item.memberId] += 1; });
     transaction.create(orderRef, order);
