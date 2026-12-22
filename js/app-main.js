@@ -12552,29 +12552,31 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
     let shopCampaignsLoadState = "idle";
     let shopCampaignsUnsubscribe = null;
     const requestedGoCampaignId = new URLSearchParams(window.location.search).get("go")?.trim() || "";
-    let goCampaignDeepLinkHandled = false;
-    function clearGoCampaignDeepLink() {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("go");
-      window.history.replaceState(window.history.state, "", url);
+    const shopCampaignCacheKey = "mybias_go_campaign_cache_v1";
+    function campaignCacheDate(value) {
+      const date = value?.toDate?.() || (value instanceof Date ? value : null);
+      return date && Number.isFinite(date.getTime()) ? date.toISOString() : null;
     }
-    function openGoCampaignDeepLink() {
-      if (!requestedGoCampaignId || goCampaignDeepLinkHandled || shopCampaignsLoadState === "loading"
-        || shopCampaignsLoadState === "idle") return;
-      goCampaignDeepLinkHandled = true;
-      if (shopCampaignsLoadState === "error") {
-        showToast("募集情報を読み込めませんでした", "error");
-        clearGoCampaignDeepLink();
-        return;
+    function cacheShopCampaigns(records) {
+      try {
+        const campaigns = records
+          .filter(({ data }) => data.type === "official" && data.deleted !== true && !data.deletedAt)
+          .slice(0, 40)
+          .map(({ id, data }) => ({
+            id,
+            data: {
+              ...data,
+              startAt: campaignCacheDate(data.startAt),
+              endAt: campaignCacheDate(data.endAt)
+            }
+          }));
+        window.sessionStorage.setItem(shopCampaignCacheKey, JSON.stringify({
+          savedAt: Date.now(),
+          campaigns
+        }));
+      } catch (error) {
+        console.warn("Shop campaign cache could not be saved:", error?.name || error);
       }
-      const record = shopCampaigns.find(({ id, data }) => id === requestedGoCampaignId
-        && data.type === "official" && data.deleted !== true && !data.deletedAt);
-      if (!record) {
-        showToast("募集が見つかりません（終了または削除された可能性があります）", "info");
-        clearGoCampaignDeepLink();
-        return;
-      }
-      window.openShopItem("official", record.id);
     }
     function shopIsLuckyDraw(item) {
       return /ラキドロ|lucky\s*draw/i.test(`${item.title} ${item.description || ""}`);
@@ -12626,7 +12628,8 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
             ended: status === "受付終了",
             image: String(data.coverImageUrl || (Array.isArray(data.imageUrls) ? data.imageUrls[0] : "") || ""),
             price: Number.isFinite(price) && price > 0 ? price : 0,
-            priceText: "詳細は応募画面へ"
+            priceText: "詳細は応募画面へ",
+            campaignData: data
           };
         });
       const legacy = shopOfficialRecord();
@@ -12639,13 +12642,12 @@ document.addEventListener("DOMContentLoaded",()=>{const mi=document.getElementBy
       shopCampaignsUnsubscribe = onSnapshot(collection(db, "goCampaigns"), (snapshot) => {
         shopCampaigns = snapshot.docs.map((entry) => ({ id: entry.id, data: entry.data() }));
         shopCampaignsLoadState = "loaded";
-        openGoCampaignDeepLink();
+        cacheShopCampaigns(shopCampaigns);
         if (window.currentPageTab === "shop") window.renderShopPage();
       }, (error) => {
         console.error("Shop official campaigns could not be loaded:", error);
         shopCampaignsLoadState = "error";
         shopCampaignsUnsubscribe = null;
-        openGoCampaignDeepLink();
         if (window.currentPageTab === "shop") window.renderShopPage();
       });
     }
