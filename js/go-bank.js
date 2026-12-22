@@ -1584,9 +1584,9 @@ function renderForm(shipping) {
         <button type="button" class="go-bank-copy" id="go-paypay-copy-total">金額をコピー</button>
       </div>
       <div id="go-paypay-checkout-config"></div>
-      <p class="go-paypay-checkout-hint">送金後、送金リンクとPayPay表示名または取引メモを入力して、この画面で注文を確定できます。入力を省略した場合は、あとから「注文情報」から報告できます。</p>
-      <label class="go-bank-label" for="go-checkout-paypay-link">PayPay送金リンク</label>
-      <input id="go-checkout-paypay-link" type="url" maxlength="1000" placeholder="https://pay.paypay.ne.jp/...">
+      <p class="go-paypay-checkout-hint">送金リンク（https://pay.paypay.ne.jp/...）の入力が必須です。PayPay表示名・取引メモは任意です。</p>
+      <label class="go-bank-label" for="go-checkout-paypay-link">送金リンク（必須）</label>
+      <input id="go-checkout-paypay-link" type="url" maxlength="1000" placeholder="https://pay.paypay.ne.jp/..." required>
       <p id="go-err-paypay-link" class="go-bank-error"></p>
       <label class="go-bank-label" for="go-checkout-paypay-sender">PayPay表示名 / 取引メモ（任意）</label>
       <input id="go-checkout-paypay-sender" maxlength="80" placeholder="PayPayで表示される名前など">
@@ -1766,9 +1766,8 @@ function goFormReady() {
     const itemsOk = items.length > 0 && items.every((item) => memberAvailable(item.memberId));
     const isPayPay = checkoutPaymentMethod === "paypay";
     const transferOk = isPayPay ? transfer.length <= 40 : katakana(transfer);
-    const paypayLink = document.getElementById("go-checkout-paypay-link")?.value.trim() || "";
     const paypaySenderName = document.getElementById("go-checkout-paypay-sender")?.value.trim() || "";
-    const paypayInfoOk = !isPayPay || ((!paypayLink || isPayPayUrl(paypayLink)) && paypaySenderName.length <= 80);
+    const paypayInfoOk = !isPayPay || paypaySenderName.length <= 80;
     const agreements = ["go-agree-payment", "go-agree-cancel", "go-agree-terms", "go-agree-cancel-policy"];
     if (!isPayPay) agreements.push("go-agree-fee");
     const agreed = agreements.every((id) => document.getElementById(id)?.checked);
@@ -1821,8 +1820,8 @@ function validate() {
   fail("go-err-transfer", isPayPay
     ? (transfer.length <= 40 ? "" : "PayPay表示名は40文字以内で入力してください")
     : (katakana(transfer) ? "" : "振込名義はカタカナで入力してください"));
-  fail("go-err-paypay-link", !isPayPay || !paypayLink || isPayPayUrl(paypayLink)
-    ? "" : "PayPayの有効なHTTPS送金リンクを入力してください");
+  fail("go-err-paypay-link", !isPayPay || isPayPayUrl(paypayLink)
+    ? "" : "有効なPayPayの送金リンク（URL）を入力してください");
   fail("go-err-paypay-sender", !isPayPay || paypaySenderName.length <= 80
     ? "" : "PayPay表示名 / 取引メモは80文字以内で入力してください");
   fail("go-err-contact", contact ? "" : "X ID またはメールアドレスを入力してください");
@@ -2571,13 +2570,13 @@ function buyerPayPayReportHtml(order) {
   if (order.status !== "awaiting_payment") return "";
   return `<section class="go-transfer-report">
     <strong>PayPay支払い報告</strong>
-    <label class="go-bank-label" for="go-paypay-link-${esc(order.id)}">送金リンク</label>
-    <input id="go-paypay-link-${esc(order.id)}" type="url" maxlength="1000" placeholder="https://...">
+    <label class="go-bank-label" for="go-paypay-link-${esc(order.id)}">送金リンク（必須）</label>
+    <input id="go-paypay-link-${esc(order.id)}" type="url" maxlength="1000" placeholder="https://pay.paypay.ne.jp/..." required>
     <label class="go-bank-label" for="go-paypay-sender-${esc(order.id)}">PayPay表示名（任意）</label>
     <input id="go-paypay-sender-${esc(order.id)}" maxlength="80">
     <label class="go-bank-label" for="go-paypay-transaction-${esc(order.id)}">取引番号（任意）</label>
     <input id="go-paypay-transaction-${esc(order.id)}" maxlength="100">
-    <p class="go-bank-muted">送金リンク・表示名・取引番号のいずれかを入力してください。</p>
+    <p class="go-bank-muted">送金リンク（https://pay.paypay.ne.jp/...）の入力が必須です。表示名・取引番号は任意です。</p>
     <button type="button" class="go-bank-submit" data-report="${esc(order.id)}" data-payment-method="paypay">PayPayで支払い完了を報告する</button>
     <p class="go-bank-error" data-paypay-report-error role="alert"></p>
   </section>`;
@@ -2979,12 +2978,8 @@ async function reportOrder(id, button, paymentMethod = "bank_transfer") {
   const paypaySenderName = document.getElementById("go-paypay-sender-" + id)?.value.trim() || "";
   const paypayTransactionId = document.getElementById("go-paypay-transaction-" + id)?.value.trim() || "";
   const errorEl = body().querySelector("[data-paypay-report-error]");
-  if (isPayPay && (!paypayLink && !paypaySenderName && !paypayTransactionId)) {
-    if (errorEl) errorEl.textContent = "送金リンク・PayPay表示名・取引番号のいずれかを入力してください。";
-    return;
-  }
-  if (isPayPay && paypayLink && !isPayPayUrl(paypayLink)) {
-    if (errorEl) errorEl.textContent = "PayPayの有効なHTTPS送金リンクを入力してください。";
+  if (isPayPay && !isPayPayUrl(paypayLink)) {
+    if (errorEl) errorEl.textContent = "有効なPayPayの送金リンク（URL）を入力してください";
     return;
   }
   button.disabled = true;
