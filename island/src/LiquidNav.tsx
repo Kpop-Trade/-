@@ -1,14 +1,12 @@
 import {
   useEffect,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type TouchEvent as ReactTouchEvent,
 } from 'react'
-import { flushSync } from 'react-dom'
 import { GlassStyles, GlassTabs } from './components/liquid-glass'
 import { layoutLiquidNavPill } from './nav-pill'
 
@@ -174,39 +172,37 @@ function isXWebView() {
 
 export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }) {
   const [tab, setTab] = useState<LiquidNavTab>(initialTab)
-  // Keep icon ink independent so it can commit before haptics without flushing the glass pill.
-  const [iconTab, setIconTab] = useState<LiquidNavTab>(initialTab)
   const [compact, setCompact] = useState(false)
   const [pressing, setPressing] = useState(false)
   const [dark, setDark] = useState(() => document.documentElement.classList.contains('is-dark-nav'))
   const [cartCount, setCartCount] = useState(() => readStoredCartCount())
   const pendingNavRef = useRef<LiquidNavTab | null>(null)
 
-  const options = useMemo(
-    () =>
-      [
-        { value: 'home' as const, label: <TabFace icon={<IconHome filled={iconTab === 'home'} />} text="ホーム" active={iconTab === 'home'} />, 'aria-label': 'ホーム' },
-        { value: 'shop' as const, label: <TabFace icon={<IconShop filled={iconTab === 'shop'} />} text="Shop" active={iconTab === 'shop'} />, 'aria-label': 'Shop' },
-        {
-          value: 'cart' as const,
-          label: (
-            <TabFace
-              icon={
-                <span className="liquid-nav-cart-icon">
-                  <IconCart filled={iconTab === 'cart'} />
-                  <b className="liquid-nav-cart-badge" hidden={cartCount < 1}>{cartCount > 99 ? '99+' : cartCount}</b>
-                </span>
-              }
-              text="カート"
-              active={iconTab === 'cart'}
-            />
-          ),
-          'aria-label': cartCount > 0 ? `カート ${cartCount}点` : 'カート',
-        },
-        { value: 'binder' as const, label: <TabFace icon={<IconBinder filled={iconTab === 'binder'} />} text="バインダー" active={iconTab === 'binder'} />, 'aria-label': 'バインダー' },
-        { value: 'mypage' as const, label: <TabFace icon={<IconMyPage filled={iconTab === 'mypage'} />} text="マイページ" active={iconTab === 'mypage'} />, 'aria-label': 'マイページ' },
-      ] as const,
-    [iconTab, cartCount],
+  const cartIcon = (filled: boolean) => (
+    <span className="liquid-nav-cart-icon">
+      <IconCart filled={filled} />
+      <b className="liquid-nav-cart-badge" hidden={cartCount < 1}>{cartCount > 99 ? '99+' : cartCount}</b>
+    </span>
+  )
+  const options = [
+    { value: 'home' as const, label: <TabFace icon={<IconHome />} text="ホーム" active={false} />, 'aria-label': 'ホーム' },
+    { value: 'shop' as const, label: <TabFace icon={<IconShop />} text="Shop" active={false} />, 'aria-label': 'Shop' },
+    {
+      value: 'cart' as const,
+      label: <TabFace icon={cartIcon(false)} text="カート" active={false} />,
+      'aria-label': cartCount > 0 ? `カート ${cartCount}点` : 'カート',
+    },
+    { value: 'binder' as const, label: <TabFace icon={<IconBinder />} text="バインダー" active={false} />, 'aria-label': 'バインダー' },
+    { value: 'mypage' as const, label: <TabFace icon={<IconMyPage />} text="マイページ" active={false} />, 'aria-label': 'マイページ' },
+  ]
+  const selectedOverlay = (
+    <div className="liquid-nav-selected-overlay" aria-hidden="true">
+      <div><TabFace icon={<IconHome filled />} text="ホーム" active /></div>
+      <div><TabFace icon={<IconShop filled />} text="Shop" active /></div>
+      <div><TabFace icon={cartIcon(true)} text="カート" active /></div>
+      <div><TabFace icon={<IconBinder filled />} text="バインダー" active /></div>
+      <div><TabFace icon={<IconMyPage filled />} text="マイページ" active /></div>
+    </div>
   )
 
   useEffect(() => {
@@ -220,7 +216,6 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
       const next = legacyToTab(detail)
       if (!next) return
       setTab(next)
-      setIconTab(next)
       setCompact(false)
       requestAnimationFrame(applyDockBg)
     }
@@ -285,11 +280,19 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
   useLayoutEffect(() => {
     const bar = document.querySelector<HTMLElement>('.liquid-nav-tabs')
     if (!bar) return
-    layoutLiquidNavPill(bar)
-    const ro = new ResizeObserver(() => layoutLiquidNavPill(bar))
+    const syncPill = () => {
+      const box = layoutLiquidNavPill(bar)
+      if (!box || bar.hasAttribute('data-glass-moving')) return
+      bar.style.setProperty('--nav-lens-x', `${box.left + box.width / 2}px`)
+      bar.style.setProperty('--nav-lens-y', `${box.top + box.height / 2}px`)
+      bar.style.setProperty('--nav-lens-w', `${box.width}px`)
+      bar.style.setProperty('--nav-lens-h', `${box.height}px`)
+    }
+    syncPill()
+    const ro = new ResizeObserver(syncPill)
     ro.observe(bar)
     return () => ro.disconnect()
-  }, [tab, dark, cartCount])
+  }, [])
 
   const onPressStart = (event: ReactPointerEvent | ReactTouchEvent) => {
     if ('button' in event && event.button > 0) return
@@ -312,7 +315,6 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
           value={tab}
           onValueChange={(next) => {
             if (next !== tab) {
-              flushSync(() => setIconTab(next));
               (window as Window & { triggerHaptic?: () => void }).triggerHaptic?.()
             }
             setTab(next)
@@ -327,6 +329,7 @@ export function LiquidNav({ initialTab = 'home' }: { initialTab?: LiquidNavTab }
             })
           }}
           options={[...options]}
+          overlay={selectedOverlay}
           size="lg"
           /* Dark: elevated dark pill (not near-white). GlassLens uses RGB only. */
           highlightClassName={dark ? 'bg-white/15' : 'bg-black/[0.065]'}
