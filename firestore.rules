@@ -3044,7 +3044,7 @@ service cloud.firestore {
       function goOrderKeysOk(data) {
         return data.keys().hasOnly([
             'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
-            'transferName', 'contact', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
+            'transferName', 'contact', 'xHandle', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
             'status', 'paymentDeadline', 'paymentMethod', 'paymentReportedAt',
             'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
             'paypayLink', 'paypaySenderName', 'paypayTransactionId',
@@ -3084,6 +3084,11 @@ service cloud.firestore {
             data.paypayTransactionId is string && data.paypayTransactionId.size() <= 100
           ))
           && (!data.keys().hasAny(['buyerEmail']) || goOrderEmailOk(data.buyerEmail))
+          && (!data.keys().hasAny(['xHandle']) || (
+            data.xHandle is string
+            && data.xHandle.size() <= 15
+            && (data.xHandle == '' || data.xHandle.matches('^[A-Za-z0-9_]{1,15}$'))
+          ))
           && (!data.keys().hasAny(['confirmedAt']) || data.confirmedAt is timestamp)
           && (!data.keys().hasAny(['receiptEmailSentAt']) || data.receiptEmailSentAt is timestamp)
           && (!data.keys().hasAny(['receiptEmailTo']) || goOrderEmailOk(data.receiptEmailTo))

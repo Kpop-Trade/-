@@ -110,6 +110,10 @@ function isPayPayUrl(value) {
     return false;
   }
 }
+function normalizedGoXHandle(value) {
+  const handle = String(value || "").trim().replace(/^@/, "");
+  return /^[A-Za-z0-9_]{1,15}$/.test(handle) ? handle : "";
+}
 const money = (value) => `¥${(Number(value) || 0).toLocaleString("ja-JP")}`;
 const dateText = (value) => {
   const date = value?.toDate?.() || (value instanceof Date ? value : null);
@@ -656,6 +660,7 @@ function orderCard(order, shipmentGroup) {
   const ship = state.shipping.get(order.id) || {};
   const buyerEmail = String(order.buyerEmail || "").trim();
   const contact = String(order.contact || "").trim();
+  const xHandle = normalizedGoXHandle(order.xHandle);
   const distinctContact = contact && contact.toLowerCase() !== buyerEmail.toLowerCase() ? contact : "";
   const canConfirmPayment = campaignSupportsOrderActions(order.campaignId)
     && ["pending", "reported", "awaiting_payment"].includes(order.status);
@@ -671,6 +676,7 @@ function orderCard(order, shipmentGroup) {
       ${canConfirmPayment ? `<button class="button button-sm" type="button" data-confirm-payment="${esc(order.id)}">入金確認</button>` : ""}
       ${shipmentGroup && canManuallyRegroup(shipmentGroup) ? `<button class="button button-outline button-sm" type="button" data-manual-shipment-start="${esc(order.id)}">他の注文と同梱</button>` : ""}
     </div>` : ""}
+    ${xHandle ? `<a class="tracking order-info" href="https://x.com/${encodeURIComponent(xHandle)}" target="_blank" rel="noopener noreferrer">X：@${esc(xHandle)}</a>` : ""}
   </article>`;
 }
 
@@ -1536,6 +1542,7 @@ function openOrderDetail(orderId) {
   const shipping = state.shipping.get(order.id) || {};
   const buyerEmail = String(order.buyerEmail || "").trim();
   const contact = String(order.contact || "").trim();
+  const xHandle = normalizedGoXHandle(order.xHandle);
   const distinctContact = contact && contact.toLowerCase() !== buyerEmail.toLowerCase() ? contact : "";
   const items = (order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし";
   const isPayPay = order.paymentMethod === "paypay";
@@ -1567,6 +1574,9 @@ function openOrderDetail(orderId) {
         ${order.paymentReportedAt ? `<button class="button button-outline" style="margin-top:8px" type="button" data-paypay-report-copy="${esc(order.id)}">PayPay報告をコピー</button>` : ""}
       </div>` : ""}
       <div><strong>メール：</strong>${esc(buyerEmail || "未登録")}</div>
+      <div><strong>X：</strong>${xHandle
+        ? `<a class="tracking" href="https://x.com/${encodeURIComponent(xHandle)}" target="_blank" rel="noopener noreferrer">@${esc(xHandle)}</a> <button class="button button-outline" type="button" data-x-handle-copy="${esc(xHandle)}">コピー</button>`
+        : "—"}</div>
       ${distinctContact ? `<div><strong>連絡先：</strong>${esc(distinctContact)}</div>` : ""}
       <div><strong>メモ：</strong>${esc(order.note || "—")}</div>
       ${order.trackingNumber ? `<div><strong>追跡番号：</strong><a class="tracking" href="https://trackings.post.japanpost.jp/services/srv/search/input?reqCodeNo=${encodeURIComponent(order.trackingNumber)}" target="_blank" rel="noopener">${esc(order.trackingNumber)}</a></div>` : ""}
@@ -1591,6 +1601,18 @@ function openOrderDetail(orderId) {
       } catch (error) {
         console.warn("PayPay report copy failed", error);
         showToast("PayPay報告をコピーできませんでした");
+      }
+    });
+  }
+  const xHandleCopyButton = $("[data-x-handle-copy]");
+  if (xHandleCopyButton) {
+    xHandleCopyButton.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(`@${xHandle}`);
+        xHandleCopyButton.textContent = "コピーしました";
+      } catch (error) {
+        console.warn("GO X handle copy failed", error);
+        showToast("X IDをコピーできませんでした");
       }
     });
   }

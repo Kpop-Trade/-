@@ -6702,6 +6702,8 @@ exports.createOfficialGoOrder = onCall(async (request) => {
   }
   const shipping = request.data?.shipping || {};
   const contact = request.data?.contact || {};
+  const rawXHandle = typeof request.data?.xHandle === "string" ? request.data.xHandle.trim() : "";
+  const xHandle = rawXHandle.replace(/^@/, "");
   const paypayLink = typeof request.data?.paypayLink === "string" ? request.data.paypayLink.trim() : "";
   const paypaySenderName = typeof request.data?.paypaySenderName === "string" ? request.data.paypaySenderName.trim() : "";
   const requiredShipping = ["name", "kana", "zip", "address1", "phone"];
@@ -6712,7 +6714,9 @@ exports.createOfficialGoOrder = onCall(async (request) => {
     || paypaySenderName.length > 80)) {
     throw new HttpsError("invalid-argument", "PayPay送金情報を確認してください");
   }
-  if (requiredShipping.some((key) => typeof shipping[key] !== "string" || !shipping[key].trim())
+  if ((request.data?.xHandle != null && typeof request.data.xHandle !== "string")
+    || (rawXHandle && !/^[A-Za-z0-9_]{1,15}$/.test(xHandle))
+    || requiredShipping.some((key) => typeof shipping[key] !== "string" || !shipping[key].trim())
     || shipping.name.trim().length > 100
     || shipping.kana.trim().length > 100
     || !/^[0-9]{3}-?[0-9]{4}$/.test(shipping.zip.trim())
@@ -6823,6 +6827,7 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       paymentMethod,
       transferName: shipping.transferName.trim(),
       contact: contact.contact.trim(),
+      xHandle,
       buyerEmail: contact.buyerEmail.trim(),
       agreedTerms: true,
       agreedCancellationPolicy: true,
