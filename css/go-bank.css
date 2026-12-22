@@ -58,6 +58,52 @@
   line-height: 1.35;
 }
 .go-domestic-note { display: block; margin: 6px 0 0; }
+.go-round-bundle-badge {
+  display: inline-flex;
+  width: fit-content;
+  margin-top: 5px;
+  padding: 3px 8px;
+  border: 1px solid #f2b36f;
+  border-radius: 999px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 11px;
+  font-weight: 800;
+}
+.go-round-bundle-copy {
+  margin: 2px 0 0;
+  color: #9a3412;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.45;
+}
+.go-round-bundle-notice {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid #f2b36f;
+  border-radius: 12px;
+  background: #fff7ed;
+  color: #7c2d12;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.go-round-bundle-notice.is-missing {
+  border-color: #fca5a5;
+  background: #fef2f2;
+  color: #991b1b;
+}
+.go-round-bundle-notice strong { display: block; font-weight: 800; }
+.go-round-bundle-notice ul { margin: 4px 0; padding-left: 18px; }
+.go-round-bundle-notice span { display: block; margin-top: 4px; font-weight: 700; }
+.go-round-bundle-settings {
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid #f2b36f;
+  border-radius: 12px;
+  background: #fffaf5;
+}
+.go-round-bundle-settings h3 { margin: 0 0 8px; font-size: 14px; }
+.go-round-bundle-settings textarea { width: 100%; margin-top: 4px; }
 #go-bank-modal.is-orders .go-order-total small {
   display: block;
   margin-top: 2px;

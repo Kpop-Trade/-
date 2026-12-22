@@ -9,6 +9,7 @@ import { chunkClickPostRecipients, clickPostCsvText, encodeWindows31J, prepareCl
 import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHistoryCsv, parseClickPostHistoryText } from "./clickpost-tracking.mjs?v=20261220-go-admin";
 import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded, sameShipmentBuyer } from "./go-shipment-groups.mjs?v=20261221-shipment-exclusions1";
 import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-management";
+import { DEFAULT_GO_ROUND_BUNDLE_RULE, goRoundBundleRule } from "./go-round-bundle.mjs?v=20261223-round-bundle";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBB1_QTcXpF0Ap72tDaf5_CCUtNBwSlXCs",
@@ -1205,13 +1206,21 @@ function openCampaignSchedule() {
     showToast("募集情報を読み込めませんでした");
     return;
   }
+  const bundleRule = goRoundBundleRule(campaign);
   openSheet(`<div class="sheet-heading"><strong id="sheet-title">募集期間設定</strong></div>
     <p class="sheet-copy">${esc(campaignTitle(campaignId))}</p>
     ${campaignSupportsOrderActions(campaignId) ? `<button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-copy-campaign-link="${esc(campaignId)}">募集リンクをコピー</button>` : ""}
     <label class="campaign-schedule-field">受付開始（日本時間）<input class="field" id="campaign-start-at" type="datetime-local" value="${esc(toJstDateTimeLocal(campaign.startAt))}"></label>
     <label class="campaign-schedule-field">受付終了（日本時間）<input class="field" id="campaign-end-at" type="datetime-local" value="${esc(toJstDateTimeLocal(campaign.endAt))}"></label>
+    <section class="campaign-bundle-settings" aria-label="3枠目以降の自動抱き合わせ">
+      <h3>3枠目以降の自動抱き合わせ</h3>
+      <label class="campaign-schedule-field"><input type="checkbox" id="campaign-round-bundle-enabled" ${bundleRule.enabled ? "checked" : ""}>自動抱き合わせを有効にする</label>
+      <label class="campaign-schedule-field">対象メンバー（改行またはカンマ区切り）<textarea class="field" id="campaign-round-bundle-targets" rows="2">${esc(bundleRule.targetMembers.join("\n"))}</textarea></label>
+      <label class="campaign-schedule-field">抱き合わせ先（いずれか1名以上）<textarea class="field" id="campaign-round-bundle-partners" rows="2">${esc(bundleRule.partnerMembers.join("\n"))}</textarea></label>
+      <p class="muted">購入済み数が2枠以上の対象メンバーに、指定した抱き合わせ先のうち1名以上が同じ注文に必要です。設定のない既存募集はウォンヒ・イロハ／ユナ・ミンジュが初期値になります。</p>
+    </section>
     <p class="muted">未設定の項目は開始・終了の制限なしになります。募集の有効/無効設定は変更しません。</p>
-    <button class="button" style="width:100%;margin-top:12px" type="button" data-save-campaign-schedule="${esc(campaignId)}">期間を保存</button>
+    <button class="button" style="width:100%;margin-top:12px" type="button" data-save-campaign-schedule="${esc(campaignId)}">設定を保存</button>
     <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>キャンセル</button>`);
 }
 
@@ -1224,22 +1233,38 @@ async function saveCampaignSchedule(campaignId, button) {
     showToast("開始・終了日時を確認してください（終了は開始より後に設定してください）");
     return;
   }
+  const splitMemberNames = (id) => [...new Set(($("#" + id)?.value || "")
+    .split(/[\n,、，]/)
+    .map((name) => name.trim())
+    .filter(Boolean))];
+  const roundBundleRule = {
+    enabled: $("#campaign-round-bundle-enabled")?.checked !== false,
+    targetMembers: splitMemberNames("campaign-round-bundle-targets"),
+    partnerMembers: splitMemberNames("campaign-round-bundle-partners")
+  };
+  if (roundBundleRule.enabled
+    && (!roundBundleRule.targetMembers.length || !roundBundleRule.partnerMembers.length)) {
+    showToast("自動抱き合わせを有効にする場合は、対象メンバーと抱き合わせ先を入力してください");
+    return;
+  }
   button.disabled = true;
   try {
     const patch = {
       startAt: startAt ? Timestamp.fromDate(startAt) : null,
       endAt: endAt ? Timestamp.fromDate(endAt) : null,
+      roundBundleRule,
       updatedAt: serverTimestamp()
     };
     await updateDoc(doc(db, "goCampaigns", campaignId), patch);
     state.campaignRecords.set(campaignId, {
       ...state.campaignRecords.get(campaignId),
       startAt: patch.startAt,
-      endAt: patch.endAt
+      endAt: patch.endAt,
+      roundBundleRule
     });
     closeSheet();
     render();
-    showToast("募集期間を保存しました");
+    showToast("募集設定を保存しました");
   } catch (error) {
     console.error("GO campaign schedule update failed", { campaignId, error });
     showToast(`募集期間を保存できませんでした: ${error.message || "不明なエラー"}`);
@@ -1392,6 +1417,13 @@ function openCreateRecruitmentSheet() {
     <label class="campaign-schedule-field">メンバー（1行に1名）<textarea class="field" id="new-campaign-members" rows="4" placeholder="ウォニ
 ミンジュ
 イロハ"></textarea></label>
+    <section class="campaign-bundle-settings" aria-label="3枠目以降の自動抱き合わせ">
+      <h3>3枠目以降の自動抱き合わせ</h3>
+      <label class="campaign-schedule-field"><input type="checkbox" id="new-campaign-round-bundle-enabled" checked>自動抱き合わせを有効にする</label>
+      <label class="campaign-schedule-field">対象メンバー（改行またはカンマ区切り）<textarea class="field" id="new-campaign-round-bundle-targets" rows="2">${esc(DEFAULT_GO_ROUND_BUNDLE_RULE.targetMembers.join("\n"))}</textarea></label>
+      <label class="campaign-schedule-field">抱き合わせ先（いずれか1名以上）<textarea class="field" id="new-campaign-round-bundle-partners" rows="2">${esc(DEFAULT_GO_ROUND_BUNDLE_RULE.partnerMembers.join("\n"))}</textarea></label>
+      <p class="muted">購入済み数が2枠以上の対象メンバーを申し込むと、指定した抱き合わせ先のうち1名以上が同じ注文に必要です。</p>
+    </section>
     <label class="campaign-schedule-field">受付開始（日本時間）<input class="field" id="new-campaign-start" type="datetime-local"></label>
     <label class="campaign-schedule-field">受付終了（日本時間）<input class="field" id="new-campaign-end" type="datetime-local"></label>
     <label class="campaign-schedule-field"><input type="checkbox" id="new-campaign-active" checked> 受付中にする</label>
@@ -1418,6 +1450,20 @@ async function saveNewRecruitment(button) {
   const price = Number($("#new-campaign-price")?.value) || 0;
   const memberLines = ($("#new-campaign-members")?.value || "").split(/\n/).map(s => s.trim()).filter(Boolean);
   const members = memberLines.map(name => ({ name, memberName: name, unitPrice: price, kind: "" }));
+  const splitMemberNames = (id) => [...new Set(($("#" + id)?.value || "")
+    .split(/[\n,、，]/)
+    .map((name) => name.trim())
+    .filter(Boolean))];
+  const roundBundleRule = {
+    enabled: $("#new-campaign-round-bundle-enabled")?.checked !== false,
+    targetMembers: splitMemberNames("new-campaign-round-bundle-targets"),
+    partnerMembers: splitMemberNames("new-campaign-round-bundle-partners")
+  };
+  if (roundBundleRule.enabled
+    && (!roundBundleRule.targetMembers.length || !roundBundleRule.partnerMembers.length)) {
+    showToast("自動抱き合わせを有効にする場合は、対象メンバーと抱き合わせ先を入力してください");
+    return;
+  }
   const startValue = $("#new-campaign-start")?.value || "";
   const endValue = $("#new-campaign-end")?.value || "";
   const startAt = fromJstDateTimeLocal(startValue);
@@ -1435,6 +1481,7 @@ async function saveNewRecruitment(button) {
       imageUrls: imageLines,
       coverImageUrl: imageLines[0] || "",
       members,
+      roundBundleRule,
       initialSlotsPerMember: 3,
       unitPrice: price,
       active,
