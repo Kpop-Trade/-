@@ -218,6 +218,28 @@
 .go-bank-payment-summary > strong { font-size: 17px; }
 .go-bank-payment-summary > button { grid-column: 2; grid-row: 1 / 3; }
 .go-bank-payment-card > p { margin: 8px 0; color: #667085; font-size: 12px; }
+.go-bank-body .go-bank-payment-method { margin: 0; color: #111827; }
+.go-bank-check[hidden] { display: none !important; }
+.go-bank-account .go-paypay-link {
+  display: inline-flex;
+  margin: 10px 8px 0 0;
+  color: #0369a1;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: underline;
+}
+.go-paypay-report {
+  margin-top: 8px;
+  padding: 9px;
+  border: 1px solid #f9a8d4;
+  border-radius: 10px;
+  background: #fff7fb;
+  overflow-wrap: anywhere;
+}
+.go-paypay-report > strong { display: block; margin-bottom: 5px; }
+.go-paypay-report > div { margin-top: 4px; font-size: 12px; }
+.go-paypay-report a { color: #0369a1; font-weight: 700; text-decoration: underline; }
+.go-paypay-report button { margin-top: 8px; }
 .go-bank-card { border-color: #e5e7eb; background: #f9fafb; color: #111827; margin-top: 10px; }
 .go-bank-label { display: block; margin: 12px 0 4px; font-size: 12px; font-weight: 800; color: #111827; }
 .go-bank-body input, .go-bank-body textarea, .go-bank-body select {
