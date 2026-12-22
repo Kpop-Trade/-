@@ -568,6 +568,12 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       }
       if (!slide || byKey || !next || !old || !view.visible || reduced.matches) {
         target = next
+        if (root.classList.contains('liquid-nav-tabs') && next) {
+          root.style.setProperty('--nav-lens-x', `${next.x.toFixed(2)}px`)
+          root.style.setProperty('--nav-lens-y', `${next.y.toFixed(2)}px`)
+          root.style.setProperty('--nav-lens-w', `${next.w.toFixed(2)}px`)
+          root.style.setProperty('--nav-lens-h', `${next.h.toFixed(2)}px`)
+        }
         if (active && !pressed) stop()
         return
       }
