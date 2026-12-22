@@ -1395,7 +1395,7 @@ function openCreateRecruitmentSheet() {
     <label class="campaign-schedule-field">受付開始（日本時間）<input class="field" id="new-campaign-start" type="datetime-local"></label>
     <label class="campaign-schedule-field">受付終了（日本時間）<input class="field" id="new-campaign-end" type="datetime-local"></label>
     <label class="campaign-schedule-field"><input type="checkbox" id="new-campaign-active" checked> 受付中にする</label>
-    <p class="muted">ラウンド／メンバー別在庫は作成後に注文処理時に初期化されます。</p>
+    <p class="muted">各メンバーの初期在庫は3枠です。全員分が埋まると、次のラウンドとして全メンバーに1枠ずつ追加されます。</p>
     <button class="button" style="width:100%;margin-top:12px" type="button" data-save-new-recruitment>作成して保存</button>
     <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>キャンセル</button>`);
 }
@@ -1435,6 +1435,7 @@ async function saveNewRecruitment(button) {
       imageUrls: imageLines,
       coverImageUrl: imageLines[0] || "",
       members,
+      initialSlotsPerMember: 3,
       unitPrice: price,
       active,
       startAt: startAt ? Timestamp.fromDate(startAt) : null,

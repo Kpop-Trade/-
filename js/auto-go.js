@@ -232,14 +232,6 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
     }
     return 0;
   }
-  function isAutoGoPoolAccepting(pool) {
-    const endMs = agTimeMs(pool && pool.recruitEndAt);
-    return !!pool &&
-      ["recruiting", "activating", "active"].includes(String(pool.status || "")) &&
-      pool.entryLocked !== true &&
-      !pool.recruitmentClosedAt &&
-      !(endMs > 0 && endMs <= Date.now());
-  }
   function agMatchingDeadline(pool) {
     if (pool?.revealDeadlineTestShort === true) {
       return pool.revealDeadlineAt || pool.matchingDeadlineAt;
@@ -1313,7 +1305,6 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
                 ${(p.status === "cancelled" || p.recruitmentClosedAt) ? `<button type="button" disabled class="text-[11px] font-bold text-gray-500 bg-gray-100 px-3 py-2 rounded-xl border border-gray-200 min-h-[40px]">募集終了済み</button>` : `<button type="button" data-ag-act="close" data-pool-id="${escapeAutoGoHtml(p.id)}" onclick="window.closeAdminAutoGoRecruit(this.getAttribute('data-pool-id'))" class="text-[11px] font-bold text-amber-900 bg-amber-100 px-3 py-2 rounded-xl border border-amber-300 min-h-[40px]" style="position:relative;z-index:6;touch-action:manipulation;">募集終了</button>`}
                 <button type="button" data-ag-act="delete" data-pool-id="${escapeAutoGoHtml(p.id)}" onclick="window.deleteAdminAutoGoPool(this.getAttribute('data-pool-id'))" class="text-[11px] font-bold text-white bg-red-500 px-3 py-2 rounded-xl min-h-[40px]" style="position:relative;z-index:6;touch-action:manipulation;">削除</button>
               </div>
-              ${isAutoGoPoolAccepting(p) ? `<button type="button" data-pool-id="${escapeAutoGoHtml(p.id)}" onclick="window.replenishAdminAutoGoMemberCaps(this.getAttribute('data-pool-id'), this)" class="w-full text-[11px] font-bold text-white bg-indigo-600 px-3 py-2 rounded-xl min-h-[40px]" style="position:relative;z-index:6;touch-action:manipulation;">各メンバーの残り枠を3枠以上に補充</button>` : ""}
               <div class="rounded-xl border border-purple-100 bg-purple-50/60 p-2.5 space-y-1.5">
                 <p class="text-[10px] font-bold text-purple-800">現在の募集終了：${escapeAutoGoHtml(agTimeMs(p.recruitEndAt) ? agFormatTime(p.recruitEndAt) : "未設定")}${p.recruitmentClosedAt ? "（受付停止中）" : ""}</p>
                 <label class="block text-[10px] font-bold text-gray-700">募集期間を変更
@@ -1621,92 +1612,6 @@ window.triggerAutoGoRecruitmentCloseIfNeeded = function(poolId, poolData) {
       if (typeof showToast === "function") showToast("自動補充設定を更新できませんでした: " + (error?.message || "エラー"), "error");
     } finally {
       if (checkbox.isConnected) checkbox.disabled = false;
-    }
-  };
-  window.replenishAdminAutoGoMemberCaps = async function(poolId, button) {
-    if (typeof window.__isAutoGoAdmin !== "function" || window.__isAutoGoAdmin() !== true) {
-      if (typeof showToast === "function") showToast("管理者だけが操作できます", "error");
-      return;
-    }
-    if (typeof window.confirm === "function" &&
-        !window.confirm("この募集の各メンバーについて、残り枠が3未満の場合に3枠まで補充します。すでに3枠以上あるメンバーは変更しません。実行しますか？")) {
-      return;
-    }
-    const refs = window.__autoGoRefs || {};
-    if (!refs.db || typeof refs.doc !== "function" || typeof refs.runTransaction !== "function") {
-      if (typeof showToast === "function") showToast("枠の補充機能が準備中です。数秒後にもう一度お試しください", "error");
-      return;
-    }
-    if (button) button.disabled = true;
-    try {
-      const poolRef = refs.doc(refs.db, "auto_go_pools", poolId);
-      const result = await refs.runTransaction(refs.db, async function(transaction) {
-        const poolSnap = await transaction.get(poolRef);
-        if (!poolSnap.exists()) throw new Error("募集データが見つかりません");
-        const pool = poolSnap.data() || {};
-        if (!isAutoGoPoolAccepting(pool)) throw new Error("この募集は受付中ではありません");
-
-        const members = (Array.isArray(pool.members) && pool.members.length
-          ? pool.members
-          : Array.isArray(pool.memberNames) ? pool.memberNames : [])
-          .filter((member, index, list) => typeof member === "string" && member.trim() && list.indexOf(member) === index);
-        if (!members.length) throw new Error("メンバー情報がありません");
-
-        const caps = { ...(pool.memberCaps || {}) };
-        const counts = pool.memberCounts || {};
-        const backendDefaultCap = members.length === 5 ? 4 : members.length === 4 ? 5 : 0;
-        const displayFallbackCap = Math.max(
-          Number(pool.slotPerMember) || 0,
-          Math.max(1, Math.ceil((Number(pool.targetParticipants) || 20) / members.length))
-        );
-        const fallbackCap = Math.max(backendDefaultCap, displayFallbackCap);
-        let changedMembers = 0;
-        members.forEach((member) => {
-          const count = Math.max(0, Number(counts[member]) || 0);
-          const existingCap = Number(caps[member]);
-          const hasStoredCap = Number.isFinite(existingCap) && existingCap > 0;
-          const effectiveCap = hasStoredCap ? existingCap : fallbackCap;
-          const minimumCap = count + 3;
-          const nextCap = Math.max(effectiveCap, minimumCap);
-          if (!hasStoredCap || nextCap > effectiveCap) {
-            caps[member] = nextCap;
-            changedMembers += 1;
-          }
-        });
-        if (!changedMembers) return { changedMembers: 0, memberCaps: caps };
-
-        const patch = { memberCaps: caps };
-        if (pool.autoReplenish !== false) {
-          patch.targetParticipants = members.reduce((total, member) => total + (Number(caps[member]) || 0), 0);
-        }
-        transaction.update(poolRef, patch);
-        return { changedMembers, memberCaps: caps, targetParticipants: patch.targetParticipants };
-      });
-
-      allPools.forEach((pool) => {
-        if (pool?.id !== poolId) return;
-        pool.memberCaps = result.memberCaps;
-        if (result.targetParticipants != null) pool.targetParticipants = result.targetParticipants;
-      });
-      if (currentPoolData?.id === poolId) {
-        currentPoolData.memberCaps = result.memberCaps;
-        if (result.targetParticipants != null) currentPoolData.targetParticipants = result.targetParticipants;
-      }
-      try { persistAutoGoCache(); renderAutoGoUI(); } catch (_) {}
-      if (typeof showToast === "function") {
-        showToast(result.changedMembers
-          ? `${result.changedMembers}人分の残り枠を3枠以上に補充しました`
-          : "すべてのメンバーに3枠以上あります。枠数は変更していません",
-        "success");
-      }
-      await window.renderAdminAutoGoPanel();
-    } catch (error) {
-      console.error("Auto-GO member slot replenishment failed:", error);
-      if (typeof showToast === "function") {
-        showToast("メンバー枠を補充できませんでした: " + (error?.message || "エラー"), "error");
-      }
-    } finally {
-      if (button?.isConnected) button.disabled = false;
     }
   };
   window.__selectAutoGoPool = function(poolId) {
