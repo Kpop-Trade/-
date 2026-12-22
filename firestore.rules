@@ -2211,9 +2211,47 @@ service cloud.firestore {
     }
 
     match /settings/{settingId} {
-      allow read: if settingId.matches('^memberPhoto_.+$')
+      function paymentSettingsValid(data) {
+        return data.keys().hasOnly([
+            'bankTransferEnabled', 'bankName', 'bankBranch', 'bankAccountType',
+            'bankAccountNumber', 'bankAccountHolder', 'bankNote',
+            'paypayEnabled', 'paypayDisplayName', 'paypayQrUrl', 'paypayNote',
+            'paypayReceiveUrl', 'updatedAt'
+          ])
+          && data.keys().hasAll([
+            'bankTransferEnabled', 'bankName', 'bankBranch', 'bankAccountType',
+            'bankAccountNumber', 'bankAccountHolder', 'bankNote',
+            'paypayEnabled', 'paypayDisplayName', 'paypayQrUrl', 'paypayNote',
+            'updatedAt'
+          ])
+          && data.bankTransferEnabled is bool
+          && data.bankName is string && data.bankName.size() <= 80
+          && data.bankBranch is string && data.bankBranch.size() <= 80
+          && data.bankAccountType in ['普通', '当座']
+          && data.bankAccountNumber is string && data.bankAccountNumber.size() <= 40
+          && data.bankAccountHolder is string && data.bankAccountHolder.size() <= 100
+          && data.bankNote is string && data.bankNote.size() <= 500
+          && data.paypayEnabled is bool
+          && data.paypayDisplayName is string && data.paypayDisplayName.size() <= 100
+          && data.paypayQrUrl is string && data.paypayQrUrl.size() <= 2048
+          && (data.paypayQrUrl == '' || data.paypayQrUrl.matches('^https://.*$'))
+          && data.paypayNote is string && data.paypayNote.size() <= 500
+          && (!data.keys().hasAny(['paypayReceiveUrl']) || (
+            data.paypayReceiveUrl is string
+            && data.paypayReceiveUrl.size() <= 2048
+            && (data.paypayReceiveUrl == '' || data.paypayReceiveUrl.matches('^https://.*$'))
+          ))
+          && data.updatedAt is timestamp;
+      }
+
+      allow read: if settingId == 'payment'
+        || settingId.matches('^memberPhoto_.+$')
         || settingId.matches('^groupCover_.+$');
       allow create, update: if (
+        settingId == 'payment'
+        && isAdmin()
+        && paymentSettingsValid(request.resource.data)
+      ) || (
         settingId.matches('^memberPhoto_.+$')
         && isAdmin()
         && request.resource.data.keys().hasOnly(['group', 'member', 'imageDataUrl', 'updatedAt'])
@@ -2241,6 +2279,8 @@ service cloud.firestore {
         && request.resource.data.updatedAt is timestamp
       );
       allow delete: if isAdmin() && (
+        settingId == 'payment'
+        ||
         settingId.matches('^memberPhoto_.+$')
         || settingId.matches('^groupCover_.+$')
       );

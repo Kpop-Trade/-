@@ -28,6 +28,12 @@ const MEMBERS = ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"];
 const RECEIPT_EMAIL_MISSING = "メールアドレス未登録";
 const CHECKOUT_SHIPPING_TIMEOUT_MS = 10000;
 const ROUND_INVENTORY_TIMEOUT_MS = 8000;
+const DEFAULT_PAYMENT_SETTINGS = {
+  bankTransferEnabled: true,
+  bankNote: "お振込手数料はお客様負担となります。振込人名義は注文者名と一致させてください。",
+  paypayEnabled: false,
+  paypayNote: "※PayPayマネーのみ対応（マネーライト不可）。送金リンクを下のフォームから報告してください"
+};
 const PROGRESS_STEPS = [
   ["recruiting", "募集・確認中"],
   ["collecting", "振込受付中"],
@@ -59,6 +65,10 @@ let sheetMode = "shop";
 let checkoutIds = null;
 let checkoutOverride = null;
 let checkoutPaymentMethod = "bank_transfer";
+let paymentSettings = { ...DEFAULT_PAYMENT_SETTINGS };
+let paymentSettingsLoaded = false;
+let paymentSettingsError = "";
+let paymentSettingsUnsubscribe = null;
 let roundInventory = null;
 let roundInventoryError = "";
 let cartMemory = null;
@@ -109,6 +119,9 @@ function isPayPayUrl(value) {
   } catch (_) {
     return false;
   }
+}
+function isHttpsUrl(value) {
+  try { return new URL(String(value || "")).protocol === "https:"; } catch (_) { return false; }
 }
 function campaignStatusNotice(status = campaignStatus()) {
   return status === "受付前"
@@ -1499,7 +1512,7 @@ function openCheckout() {
     renderCart();
     return;
   }
-  checkoutPaymentMethod = "bank_transfer";
+  checkoutPaymentMethod = "";
   setSheetMode("checkout");
   title("購入内容の確認");
   renderForm(cachedCheckoutShipping());
@@ -1527,10 +1540,7 @@ function renderForm(shipping) {
       <button type="button" class="go-bank-textbtn go-orders-link" id="go-edit-cart">カートを編集する</button>
     </section>
     <label class="go-bank-label" for="go-payment-method">支払い方法</label>
-    <select id="go-payment-method" class="go-bank-payment-method">
-      <option value="bank_transfer" ${checkoutPaymentMethod === "bank_transfer" ? "selected" : ""}>銀行振込</option>
-      <option value="paypay" ${checkoutPaymentMethod === "paypay" ? "selected" : ""}>PayPay</option>
-    </select>
+    <select id="go-payment-method" class="go-bank-payment-method" disabled><option value="">決済設定を読み込んでいます…</option></select>
     <p id="go-payment-method-note" class="go-bank-muted"></p>
     <p id="go-shipping-status" class="go-bank-muted" role="status">配送先情報を確認中…</p>
     <p id="go-err-items" class="go-bank-error"></p>
@@ -1589,9 +1599,10 @@ function renderForm(shipping) {
     input.addEventListener("change", refreshConfirm);
   });
   document.getElementById("go-payment-method").onchange = (event) => {
-    checkoutPaymentMethod = event.target.value === "paypay" ? "paypay" : "bank_transfer";
+    checkoutPaymentMethod = event.target.value;
     updateCheckoutPaymentUI();
   };
+  refreshCheckoutPaymentOptions();
   updateCheckoutPaymentUI();
   document.getElementById("go-submit").onclick = submitOrder;
   document.getElementById("go-edit-cart").onclick = () => renderCart();
@@ -1611,16 +1622,62 @@ function updateCheckoutPaymentUI() {
   if (note) note.textContent = isPayPay
     ? "PayPayで送金した後、注文情報から送金内容を報告できます。"
     : "配送先の氏名と違っても大丈夫です。振込時は「注文番号＋この名義」にしてください。";
-  if (methodNote) methodNote.textContent = isPayPay
-    ? "注文後にPayPayの受取情報と送金報告フォームを表示します。"
-    : "応募後、注文者本人に振込先口座を表示します。";
+  if (methodNote) methodNote.textContent = paymentSettingsError
+    ? "決済設定を取得できないため、注文を受け付けられません。再読み込みしてください。"
+    : !paymentSettingsLoaded
+      ? "決済設定を読み込んでいます…"
+      : !availableCheckoutPaymentMethods().length
+        ? "現在利用できる決済方法はありません。運営へお問い合わせください。"
+        : isPayPay
+          ? paymentSettings.paypayNote || DEFAULT_PAYMENT_SETTINGS.paypayNote
+          : paymentSettings.bankNote || DEFAULT_PAYMENT_SETTINGS.bankNote;
   if (feeAgreement) feeAgreement.hidden = isPayPay;
   syncGoLiquidConfirm();
+}
+
+function availableCheckoutPaymentMethods() {
+  if (!paymentSettingsLoaded || paymentSettingsError) return [];
+  return [
+    ...(paymentSettings.bankTransferEnabled !== false ? [["bank_transfer", "銀行振込"]] : []),
+    ...(paymentSettings.paypayEnabled === true ? [["paypay", "PayPay"]] : [])
+  ];
+}
+
+function refreshCheckoutPaymentOptions() {
+  const select = document.getElementById("go-payment-method");
+  if (!select) return;
+  const methods = availableCheckoutPaymentMethods();
+  if (!methods.some(([value]) => value === checkoutPaymentMethod)) {
+    checkoutPaymentMethod = methods[0]?.[0] || "";
+  }
+  if (!paymentSettingsLoaded) {
+    select.innerHTML = `<option value="">決済設定を読み込んでいます…</option>`;
+    select.disabled = true;
+  } else if (paymentSettingsError) {
+    select.innerHTML = `<option value="">決済設定を取得できません</option>`;
+    select.disabled = true;
+  } else if (!methods.length) {
+    select.innerHTML = `<option value="">現在利用できる決済方法はありません</option>`;
+    select.disabled = true;
+  } else {
+    select.innerHTML = methods.map(([value, label]) =>
+      `<option value="${value}" ${checkoutPaymentMethod === value ? "selected" : ""}>${label}</option>`
+    ).join("");
+    select.disabled = false;
+  }
+  const methodNote = document.getElementById("go-payment-method-note");
+  if (methodNote && (!methods.length || paymentSettingsError)) {
+    methodNote.textContent = paymentSettingsError
+      ? "決済設定を取得できないため、注文を受け付けられません。再読み込みしてください。"
+      : "現在利用できる決済方法がありません。運営へお問い合わせください。";
+  }
+  updateCheckoutPaymentUI();
 }
 
 function goFormReady() {
   try {
     if (!campaignAccepting()) return false;
+    if (!availableCheckoutPaymentMethods().some(([method]) => method === checkoutPaymentMethod)) return false;
     const name = document.getElementById("go-name")?.value.trim();
     const kana = document.getElementById("go-kana")?.value.trim();
     const zip = document.getElementById("go-zip")?.value.trim();
@@ -1916,6 +1973,7 @@ function paintBankSlot(order, account) {
   slot.classList.add("go-bank-account");
   slot.innerHTML = `
     <strong>振込先</strong>
+    ${account.bankNote || paymentSettings.bankNote ? `<p>${esc(account.bankNote || paymentSettings.bankNote)}</p>` : ""}
     <div class="go-bank-account-row"><span>銀行名</span><b>${esc(account.bankName)}</b><button type="button" class="go-bank-copy" data-bank-copy="bankName">コピー</button></div>
     <div class="go-bank-account-row"><span>支店</span><b>${esc(account.branchName)}</b><button type="button" class="go-bank-copy" data-bank-copy="branchName">コピー</button></div>
     <div class="go-bank-account-row"><span>種別／口座番号</span><b>${esc(account.accountType)}／${esc(account.accountNumber)}</b><button type="button" class="go-bank-copy" data-bank-copy="account">コピー</button></div>
@@ -2008,20 +2066,22 @@ function revealBank(order, initialAccount = null) {
 function paintPayPaySlot(order, info) {
   const slot = document.getElementById("go-pay-" + order.id);
   if (!slot) return;
-  const paypayId = String(info?.paypayId || "").trim();
   const displayName = String(info?.paypayDisplayName || "").trim();
   const receiveUrl = String(info?.paypayReceiveUrl || "").trim();
+  const qrUrl = String(info?.paypayQrUrl || "").trim();
+  const note = String(info?.paypayNote || paymentSettings.paypayNote || DEFAULT_PAYMENT_SETTINGS.paypayNote).trim();
   slot.classList.remove("go-bank-muted");
   slot.classList.add("go-bank-account");
-  if (!paypayId && !displayName && !isPayPayUrl(receiveUrl)) {
-    slot.innerHTML = `<strong>PayPay受取情報</strong><p>受取用のPayPay ID・リンクが未設定です。お支払い前に運営へお問い合わせください。</p>`;
+  if (!displayName && !isHttpsUrl(qrUrl) && !isPayPayUrl(receiveUrl)) {
+    slot.innerHTML = `<strong>PayPay受取情報</strong><p>受取用のPayPay表示名・QRコード・リンクが未設定です。お支払い前に運営へお問い合わせください。</p>${note ? `<p>${esc(note)}</p>` : ""}`;
     return;
   }
   slot.innerHTML = `<strong>PayPay受取情報</strong>
-    ${paypayId ? `<div class="go-bank-account-row"><span>PayPay ID</span><b>${esc(paypayId)}</b><button type="button" class="go-bank-copy" data-paypay-copy="id">コピー</button></div>` : ""}
     ${displayName ? `<div class="go-bank-account-row"><span>表示名</span><b>${esc(displayName)}</b><button type="button" class="go-bank-copy" data-paypay-copy="name">コピー</button></div>` : ""}
-    ${isPayPayUrl(receiveUrl) ? `<a class="go-paypay-link" href="${esc(receiveUrl)}" target="_blank" rel="noopener noreferrer">PayPayの受取リンクを開く</a><button type="button" class="go-bank-copy" data-paypay-copy="url">リンクをコピー</button>` : ""}`;
-  const values = { id: paypayId, name: displayName, url: receiveUrl };
+    ${isHttpsUrl(qrUrl) ? `<img class="go-paypay-qr" src="${esc(qrUrl)}" alt="PayPay受取用QRコード" loading="lazy">` : ""}
+    ${isPayPayUrl(receiveUrl) ? `<a class="go-paypay-link" href="${esc(receiveUrl)}" target="_blank" rel="noopener noreferrer">PayPayの受取リンクを開く</a><button type="button" class="go-bank-copy" data-paypay-copy="url">リンクをコピー</button>` : ""}
+    ${note ? `<p class="go-paypay-note">${esc(note)}</p>` : ""}`;
+  const values = { name: displayName, url: receiveUrl };
   slot.querySelectorAll("[data-paypay-copy]").forEach((button) => {
     button.onclick = async () => {
       try {
@@ -3256,10 +3316,43 @@ function watchCampaign(id) {
   loadGoRoundStatus(id);
 }
 
+function watchPaymentSettings() {
+  if (paymentSettingsUnsubscribe || !db()) return;
+  paymentSettingsUnsubscribe = onSnapshot(doc(db(), "settings", "payment"), (snap) => {
+    const data = snap.exists() ? snap.data() || {} : {};
+    paymentSettings = {
+      ...DEFAULT_PAYMENT_SETTINGS,
+      bankTransferEnabled: data.bankTransferEnabled !== false,
+      bankName: String(data.bankName || ""),
+      bankBranch: String(data.bankBranch || ""),
+      bankAccountType: String(data.bankAccountType || "普通"),
+      bankAccountNumber: String(data.bankAccountNumber || ""),
+      bankAccountHolder: String(data.bankAccountHolder || ""),
+      bankNote: String(data.bankNote || DEFAULT_PAYMENT_SETTINGS.bankNote),
+      paypayEnabled: data.paypayEnabled === true,
+      paypayDisplayName: String(data.paypayDisplayName || ""),
+      paypayQrUrl: String(data.paypayQrUrl || ""),
+      paypayReceiveUrl: String(data.paypayReceiveUrl || ""),
+      paypayNote: String(data.paypayNote || DEFAULT_PAYMENT_SETTINGS.paypayNote)
+    };
+    paymentSettingsLoaded = true;
+    paymentSettingsError = "";
+    refreshCheckoutPaymentOptions();
+    refreshOpenCartView();
+  }, (error) => {
+    console.error("go payment settings subscription failed", error);
+    paymentSettings = { ...DEFAULT_PAYMENT_SETTINGS, bankTransferEnabled: false, paypayEnabled: false };
+    paymentSettingsLoaded = true;
+    paymentSettingsError = String(error?.message || "決済設定を取得できませんでした");
+    refreshCheckoutPaymentOptions();
+  });
+}
+
 function subscribe() {
   if (!db() || !onSnapshot) { setTimeout(subscribe, 400); return; }
   observeCartAuth();
   openLinkedGoOrder();
+  watchPaymentSettings();
   watchCampaign(activeCampaignId);
   window.setInterval(() => {
     const text = document.getElementById("go-bank-banner-text");
@@ -3396,8 +3489,8 @@ async function openAdmin() {
     <div class="go-progress-actions">
       ${PROGRESS_STEPS.map(([id, label]) => `<button type="button" class="go-progress-btn${progressIndex() === PROGRESS_STEPS.findIndex(([key]) => key === id) ? " is-now" : ""}" data-progress="${id}">${esc(label)}</button>`).join("")}
     </div>
-    <h3 style="margin:18px 0 6px;font-size:14px">振込先（管理者だけが読めます）</h3>
-    <p class="go-bank-muted">募集公開前に必ず保存してください。応募時に各注文の本人専用領域へコピーされます。</p>
+    <h3 style="margin:18px 0 6px;font-size:14px">旧決済設定（移行・既存注文用）</h3>
+    <p class="go-bank-muted">新規注文では管理画面「共同購入 ＞ 決済設定」の全体設定が優先されます。全体設定が未作成の場合に限り、銀行振込はこの口座情報を移行用フォールバックとして使用します。PayPayは全体設定から有効化してください。</p>
     <p id="go-bank-warn" class="go-bank-error"></p>
     <input id="go-bank-name" placeholder="銀行名" style="margin-top:6px">
     <input id="go-bank-branch" placeholder="支店名" style="margin-top:6px">
@@ -3406,7 +3499,7 @@ async function openAdmin() {
     <input id="go-bank-holder" placeholder="口座名義" style="margin-top:6px">
     <button type="button" class="go-bank-submit" id="go-bank-save" style="background:#111827">振込先を保存</button>
     <h3 style="margin:18px 0 6px;font-size:14px">PayPay受取情報</h3>
-    <p class="go-bank-muted">PayPay注文の支払い案内に表示します。未設定でも注文できますが、受取情報は案内されません。</p>
+    <p class="go-bank-muted">このPayPay情報は旧設定です。新規注文の受取情報は全体設定から管理してください。</p>
     <input id="go-paypay-id" maxlength="80" placeholder="PayPay ID" style="margin-top:6px">
     <input id="go-paypay-name" maxlength="80" placeholder="受取側の表示名" style="margin-top:6px">
     <input id="go-paypay-url" type="url" maxlength="1000" placeholder="https://...paypay.ne.jp/..." style="margin-top:6px">

@@ -228,6 +228,17 @@
   font-weight: 800;
   text-decoration: underline;
 }
+.go-bank-account .go-paypay-qr {
+  display: block;
+  width: min(220px, 100%);
+  max-height: 260px;
+  margin: 12px auto;
+  object-fit: contain;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fff;
+}
+.go-bank-account .go-paypay-note { margin: 10px 0 0; color: #475467; font-size: 12px; line-height: 1.6; }
 .go-paypay-report {
   margin-top: 8px;
   padding: 9px;
