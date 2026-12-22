@@ -128,7 +128,11 @@ body.shop-tab #main-content {
   background: linear-gradient(128deg, #fff1d8 0%, #fce5e8 55%, #f7d8e7 100%);
   color: #22131a;
   text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms ease;
 }
+
+.shop-hero-card:active { transform: scale(0.985); }
 
 .shop-hero-card::before {
   position: absolute;
@@ -323,7 +327,11 @@ body.shop-tab #main-content {
   padding: 0;
   color: inherit;
   text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 140ms ease;
 }
+
+.shop-product-card:active { transform: scale(0.97); }
 
 .shop-product-image-wrap {
   position: relative;
