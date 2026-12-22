@@ -1260,15 +1260,20 @@ function cachedCheckoutShipping() {
   const local = readCheckoutContactCache();
   const profile = data.profile || {};
   const shipping = data.shipping || {};
+  const addressBook = window.getSelectedAddressShipping?.() || null;
+  const addressKeys = new Set(["name", "kana", "zip", "address1", "address2", "phone"]);
   const cached = {};
   ["name", "kana", "zip", "address1", "address2", "phone", "transferName", "contact"].forEach((key) => {
-    const value = Object.prototype.hasOwnProperty.call(local, key)
-      ? local[key]
-      : shipping[key] || profile[key] || "";
-    cached[key] = String(value);
+    const fromBook = addressBook && addressKeys.has(key) && Object.prototype.hasOwnProperty.call(addressBook, key);
+    const value = fromBook
+      ? addressBook[key]
+      : Object.prototype.hasOwnProperty.call(local, key)
+        ? local[key]
+        : shipping[key] || profile[key] || "";
+    cached[key] = String(value ?? "");
   });
   cached.email = String(local.email || local.buyerEmail || profile.email || profile.buyerEmail || data.email || authEmail()).trim();
-  return { ...cached, ...(window.getSelectedAddressShipping?.() || {}) };
+  return cached;
 }
 
 function refreshCheckoutShipping() {
@@ -1375,6 +1380,12 @@ function openCheckout() {
   renderForm(cachedCheckoutShipping());
   refreshCheckoutShipping();
 }
+
+window.addEventListener("mybias:addresses-changed", () => {
+  if (submitting || sheetMode !== "checkout") return;
+  if (!document.getElementById("go-bank-modal")?.classList.contains("is-open")) return;
+  renderForm(cachedCheckoutShipping());
+});
 
 function renderForm(shipping) {
   setSheetMode("checkout");

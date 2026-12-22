@@ -3106,14 +3106,43 @@ service cloud.firestore {
           && next.transferMemo.size() <= 200;
       }
 
-      // 手動同梱・同梱解除。shipmentGroupId が未保存の注文でも参照で落ちないようにする。
+      // 手動同梱・同梱解除。未発送かつクリックポスト未書き出しの注文だけ許可する。
+      function goOrderClickPostExported(data) {
+        return data.keys().hasAny([
+            'csvExportedAt', 'csvExportBatchId', 'shippingLabelCreatedAt', 'shippingLabelMemo'
+          ])
+          || (data.keys().hasAny(['clickpostExported']) && data.clickpostExported == true);
+      }
+
+      function goOrderManualShipmentBlocked() {
+        return resource.data.status in [
+            'cancelled', 'expired', 'refunded', 'refund_pending', 'shipped', 'completed'
+          ]
+          || resource.data.keys().hasAny(['trackingNumber'])
+          || goOrderClickPostExported(resource.data);
+      }
+
       function goOrderManualRegroup(next) {
-        return next.shipmentGroupManual == true
+        return !goOrderManualShipmentBlocked()
+          && next.shipmentGroupManual == true
           && next.keys().hasAll(['shipmentGroupId', 'shipmentAddressOrderId'])
           && (
             !resource.data.keys().hasAny(['shipmentGroupId'])
             || next.shipmentGroupId != resource.data.shipmentGroupId
           );
+      }
+
+      // CSV出力・追跡番号登録は手動同梱ではない。グループ項目だけを変える更新をここで拒否する。
+      function goOrderManualGroupEdit(next) {
+        return next.keys().hasAny(['shipmentGroupManual'])
+          && next.shipmentGroupManual == true
+          && next.diff(resource.data).affectedKeys().hasAny([
+            'shipmentGroupId', 'shipmentGroupManual', 'shipmentAddressOrderId'
+          ])
+          && !next.diff(resource.data).affectedKeys().hasAny([
+            'csvExportedAt', 'csvExportBatchId', 'shippingLabelCreatedAt', 'shippingLabelMemo',
+            'trackingNumber', 'shippedAt', 'status'
+          ]);
       }
 
       function goOrderAdminUpdateOk() {
@@ -3194,7 +3223,8 @@ service cloud.firestore {
               && exists(/databases/$(database)/documents/goOrders/$(orderId)/private/refundBank)
               && !existsAfter(/databases/$(database)/documents/goOrders/$(orderId)/private/refundBank)
             )
-          );
+          )
+          && (!goOrderManualGroupEdit(next) || goOrderManualRegroup(next));
       }
 
       function goRefundBankSubmittedOk() {
