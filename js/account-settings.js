@@ -1,4 +1,1 @@
-(function () {
-  const PREFECTURES = ["北海道"];
-  console.log("test-restore-marker-v2");
-})();
+@/home/workdir/artifacts/kpop-clean/js/account-settings.js
