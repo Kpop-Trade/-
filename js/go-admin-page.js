@@ -1,7 +1,7 @@
 import { getApps, getApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, updateDoc, writeBatch, addDoc
+  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, updateDoc, writeBatch, addDoc
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { getPersistentFirestore } from "./firestore-db.js";
@@ -34,6 +34,20 @@ const STATUS_OPTION_GROUPS = [
 ];
 const PAID = new Set(["confirmed", "paid"]);
 const SHIP_READY = new Set(["confirmed", "paid", "preparing"]);
+const DEFAULT_PAYMENT_SETTINGS = {
+  bankTransferEnabled: true,
+  bankName: "",
+  bankBranch: "",
+  bankAccountType: "普通",
+  bankAccountNumber: "",
+  bankAccountHolder: "",
+  bankNote: "お振込手数料はお客様負担となります。振込人名義は注文者名と一致させてください。",
+  paypayEnabled: false,
+  paypayDisplayName: "",
+  paypayQrUrl: "",
+  paypayReceiveUrl: "",
+  paypayNote: "※PayPayマネーのみ対応（マネーライト不可）。送金リンクを下のフォームから報告してください"
+};
 const BULK_STATUS_OPTIONS = [
   ["pending", "確認待ち"], ["awaiting_payment", "入金待ち"], ["reported", "支払い報告済"],
   ["confirmed", "入金済"], ["preparing", "発送準備中"], ["shipped", "発送済"],
@@ -45,7 +59,8 @@ const initialTab = {
   dashboard: ["overview", "orders"],
   orders: ["go", "orders"],
   shipping: ["go", "shipping"],
-  history: ["go", "history"]
+  history: ["go", "history"],
+  "payment-settings": ["go", "payment-settings"]
 }[requestedTab] || ["overview", "orders"];
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -54,6 +69,7 @@ const functions = getFunctions(app, "asia-northeast1");
 const state = {
   orders: [], shipping: new Map(), batches: [], emailLogs: [], adminNotifications: [], campaignRecords: new Map(),
   users: [], usersLoaded: false, reports: [], campaignId: "", statusFilter: "all", search: "", selectedGroups: new Set(),
+  paymentSettings: { ...DEFAULT_PAYMENT_SETTINGS }, paymentSettingsLoaded: false, paymentSettingsInitializedFromLegacy: false,
   mainTab: initialTab[0], goSub: initialTab[1], shipFilter: "ready", userFilter: "all", userSearch: "",
   trackingPreview: null, exportingCsv: false, manualShipmentDraft: null, campaignImages: [], campaignImageUploading: false,
   deepLinkOrderId: pageParams.get("orderId") || ""
@@ -153,12 +169,13 @@ async function loadData() {
     const shippingSnap = await getDoc(doc(db, "goOrders", order.id, "private", "shipping"));
     state.shipping.set(order.id, shippingSnap.exists() ? shippingSnap.data() : {});
   }));
-  const [batchSnap, emailSnap, campaignSnap, notificationSnap, reportsSnap] = await Promise.all([
+  const [batchSnap, emailSnap, campaignSnap, notificationSnap, reportsSnap, paymentSettingsSnap] = await Promise.all([
     getDocs(query(collection(db, "goClickPostBatches"), orderBy("createdAt", "desc"), limit(100))),
     getDocs(query(collection(db, "goShipmentEmailLogs"), orderBy("updatedAt", "desc"), limit(100))),
     getDocs(collection(db, "goCampaigns")),
     getDocs(collection(db, "users", auth.currentUser.uid, "notifications")),
-    getDocs(query(collection(db, "reports"), orderBy("createdAt", "desc")))
+    getDocs(query(collection(db, "reports"), orderBy("createdAt", "desc"))),
+    getDoc(doc(db, "settings", "payment"))
   ]);
   state.batches = batchSnap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
   state.emailLogs = emailSnap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
@@ -167,6 +184,24 @@ async function loadData() {
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
   state.reports = reportsSnap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
   state.campaignRecords = new Map(campaignSnap.docs.map((entry) => [entry.id, entry.data()]));
+  if (paymentSettingsSnap.exists()) {
+    state.paymentSettings = { ...DEFAULT_PAYMENT_SETTINGS, ...paymentSettingsSnap.data() };
+    state.paymentSettingsLoaded = true;
+    state.paymentSettingsInitializedFromLegacy = false;
+  } else {
+    const legacyBankSnap = await getDoc(doc(db, "goCampaigns", "official", "private", "bank"));
+    const legacyBank = legacyBankSnap.exists() ? legacyBankSnap.data() : {};
+    state.paymentSettings = {
+      ...DEFAULT_PAYMENT_SETTINGS,
+      bankName: String(legacyBank.bankName || ""),
+      bankBranch: String(legacyBank.branchName || ""),
+      bankAccountType: ["普通", "当座"].includes(legacyBank.accountType) ? legacyBank.accountType : "普通",
+      bankAccountNumber: String(legacyBank.accountNumber || ""),
+      bankAccountHolder: String(legacyBank.accountHolder || "")
+    };
+    state.paymentSettingsLoaded = true;
+    state.paymentSettingsInitializedFromLegacy = !!legacyBank.accountNumber;
+  }
   const ids = selectableCampaigns();
   if (state.campaignId && !ids.includes(state.campaignId)) state.campaignId = "";
   render();
@@ -1567,6 +1602,79 @@ function renderHistory() {
     <section class="section-card"><h2>入金確認メール（receipt）</h2><div class="log-list">${receiptRows || `<div class="empty">入金確認メールの記録はありません。</div>`}</div></section>`;
 }
 
+function renderPaymentSettings() {
+  const settings = state.paymentSettings;
+  $("#payment-settings").innerHTML = `<div><h1>決済設定</h1><p class="subtle">共同購入で利用する支払い方法と案内情報を設定します。</p></div>
+    ${state.paymentSettingsInitializedFromLegacy ? `<p class="warning-box">現在の銀行口座情報を旧設定から読み込みました。保存すると全募集に適用されます。</p>` : ""}
+    <form class="payment-settings-form" id="payment-settings-form">
+      <section class="section-card">
+        <div class="section-title"><h2>銀行振込</h2><label class="payment-toggle"><input id="payment-bank-enabled" type="checkbox" ${settings.bankTransferEnabled ? "checked" : ""}><span>有効</span></label></div>
+        <label class="payment-field">銀行名<input class="field" id="payment-bank-name" maxlength="80" value="${esc(settings.bankName)}"></label>
+        <label class="payment-field">支店名・支店コード<input class="field" id="payment-bank-branch" maxlength="80" value="${esc(settings.bankBranch)}"></label>
+        <label class="payment-field">口座種別<select class="field" id="payment-bank-account-type">
+          <option value="普通" ${settings.bankAccountType === "普通" ? "selected" : ""}>普通</option>
+          <option value="当座" ${settings.bankAccountType === "当座" ? "selected" : ""}>当座</option>
+        </select></label>
+        <label class="payment-field">口座番号<input class="field" id="payment-bank-account-number" inputmode="numeric" maxlength="40" value="${esc(settings.bankAccountNumber)}"></label>
+        <label class="payment-field">口座名義・カナ<input class="field" id="payment-bank-account-holder" maxlength="100" value="${esc(settings.bankAccountHolder)}"></label>
+        <label class="payment-field">振込時の案内文<textarea class="field" id="payment-bank-note" maxlength="500" rows="3">${esc(settings.bankNote)}</textarea></label>
+      </section>
+      <section class="section-card">
+        <div class="section-title"><h2>PayPay</h2><label class="payment-toggle"><input id="payment-paypay-enabled" type="checkbox" ${settings.paypayEnabled ? "checked" : ""}><span>有効</span></label></div>
+        <label class="payment-field">相手に表示されるニックネーム<input class="field" id="payment-paypay-name" maxlength="100" value="${esc(settings.paypayDisplayName)}"></label>
+        <label class="payment-field">マイコードQR画像URL<input class="field" id="payment-paypay-qr" type="url" maxlength="2048" placeholder="https://..." value="${esc(settings.paypayQrUrl)}"></label>
+        <label class="payment-field">PayPay受取リンク（任意）<input class="field" id="payment-paypay-link" type="url" maxlength="2048" placeholder="https://pay.paypay.ne.jp/..." value="${esc(settings.paypayReceiveUrl)}"></label>
+        <label class="payment-field">案内文<textarea class="field" id="payment-paypay-note" maxlength="500" rows="3">${esc(settings.paypayNote)}</textarea></label>
+        <p class="muted">本名が含まれるPayPay IDは入力・公開せず、表示名とQRコードを使用してください。</p>
+      </section>
+      <button class="button" type="submit" id="save-payment-settings">決済設定を保存</button>
+    </form>`;
+  $("#payment-settings-form").addEventListener("submit", savePaymentSettings);
+}
+
+async function savePaymentSettings(event) {
+  event.preventDefault();
+  const button = $("#save-payment-settings");
+  const settings = {
+    bankTransferEnabled: $("#payment-bank-enabled").checked,
+    bankName: $("#payment-bank-name").value.trim(),
+    bankBranch: $("#payment-bank-branch").value.trim(),
+    bankAccountType: $("#payment-bank-account-type").value,
+    bankAccountNumber: $("#payment-bank-account-number").value.trim(),
+    bankAccountHolder: $("#payment-bank-account-holder").value.trim(),
+    bankNote: $("#payment-bank-note").value.trim(),
+    paypayEnabled: $("#payment-paypay-enabled").checked,
+    paypayDisplayName: $("#payment-paypay-name").value.trim(),
+    paypayQrUrl: $("#payment-paypay-qr").value.trim(),
+    paypayReceiveUrl: $("#payment-paypay-link").value.trim(),
+    paypayNote: $("#payment-paypay-note").value.trim()
+  };
+  const isHttpsUrl = (value) => {
+    if (!value) return true;
+    try { return new URL(value).protocol === "https:"; } catch (_) { return false; }
+  };
+  if (!["普通", "当座"].includes(settings.bankAccountType)
+    || !isHttpsUrl(settings.paypayQrUrl)
+    || (settings.paypayReceiveUrl && !isPayPayUrl(settings.paypayReceiveUrl))
+    || (settings.paypayEnabled && !settings.paypayDisplayName && !settings.paypayQrUrl && !settings.paypayReceiveUrl)
+    || (settings.bankTransferEnabled && !settings.bankAccountNumber)) {
+    showToast("有効にする決済方法の受取情報とURLを確認してください");
+    return;
+  }
+  button.disabled = true;
+  try {
+    await setDoc(doc(db, "settings", "payment"), { ...settings, updatedAt: serverTimestamp() });
+    state.paymentSettings = settings;
+    state.paymentSettingsInitializedFromLegacy = false;
+    showToast("決済設定を保存しました");
+  } catch (error) {
+    console.error("Payment settings save failed", error);
+    showToast(`決済設定を保存できませんでした: ${error.message || "不明なエラー"}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
 function renderUsers() {
   const q = state.userSearch.trim().toLowerCase();
   const reportsByUser = new Map();
@@ -1651,6 +1759,7 @@ function render() {
   renderOrders();
   renderShipping();
   renderHistory();
+  renderPaymentSettings();
   renderUsers();
   renderOther();
   renderNotificationBadge();
@@ -1672,14 +1781,17 @@ function setMainTab(tab) {
 }
 
 function setGoSub(tab) {
-  if (!["orders", "shipping", "history"].includes(tab)) return;
+  if (!["orders", "shipping", "history", "payment-settings"].includes(tab)) return;
   if (state.goSub !== tab) $(".main-scroll").scrollTop = 0;
   state.goSub = tab;
   render();
 }
 
 window.setGoAdminTab = (tab) => {
-  const mapping = { dashboard: ["overview", "orders"], overview: ["overview", "orders"], orders: ["go", "orders"], shipping: ["go", "shipping"], history: ["go", "history"] };
+  const mapping = {
+    dashboard: ["overview", "orders"], overview: ["overview", "orders"], orders: ["go", "orders"],
+    shipping: ["go", "shipping"], history: ["go", "history"], "payment-settings": ["go", "payment-settings"]
+  };
   const next = mapping[tab];
   if (!next) return;
   state.mainTab = next[0];

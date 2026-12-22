@@ -6510,16 +6510,18 @@ function goBankPayload(bank) {
     branchName: String(data.branchName || ""),
     accountType: String(data.accountType || ""),
     accountNumber: String(data.accountNumber || ""),
-    accountHolder: String(data.accountHolder || "")
+    accountHolder: String(data.accountHolder || ""),
+    bankNote: String(data.bankNote || "")
   };
 }
 
 function goPayPayPayload(payment) {
   const data = payment || {};
   return {
-    paypayId: String(data.paypayId || "").trim(),
     paypayDisplayName: String(data.paypayDisplayName || "").trim(),
-    paypayReceiveUrl: String(data.paypayReceiveUrl || "").trim()
+    paypayQrUrl: String(data.paypayQrUrl || "").trim(),
+    paypayReceiveUrl: String(data.paypayReceiveUrl || "").trim(),
+    paypayNote: String(data.paypayNote || "※PayPayマネーのみ対応（マネーライト不可）。送金リンクを下のフォームから報告してください").trim()
   };
 }
 
@@ -6714,6 +6716,7 @@ exports.createOfficialGoOrder = onCall(async (request) => {
   }
   const campaignRef = db.doc(`goCampaigns/${campaignId}`);
   const bankRef = db.doc(`goCampaigns/${campaignId}/private/bank`);
+  const paymentSettingsRef = db.doc("settings/payment");
   const orderRef = db.collection("goOrders").doc();
   const orderCode = "GO-" + Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[randomInt(32)]).join("");
   const result = await db.runTransaction(async (transaction) => {
@@ -6731,8 +6734,28 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       );
     }
     const bankSnap = await transaction.get(bankRef);
-    const bankAccount = goBankPayload(bankSnap.exists ? bankSnap.data() : null);
-    const paypayInfo = goPayPayPayload(bankSnap.exists ? bankSnap.data() : null);
+    const paymentSettingsSnap = await transaction.get(paymentSettingsRef);
+    const paymentSettings = paymentSettingsSnap.exists ? paymentSettingsSnap.data() || {} : null;
+    if ((paymentSettings && paymentMethod === "bank_transfer" && paymentSettings.bankTransferEnabled === false)
+      || (paymentMethod === "paypay" && paymentSettings?.paypayEnabled !== true)) {
+      throw new HttpsError("failed-precondition", "選択した支払い方法は現在利用できません");
+    }
+    const legacyBankAccount = goBankPayload(bankSnap.exists ? bankSnap.data() : null);
+    const bankAccount = paymentSettings ? goBankPayload({
+      bankName: paymentSettings.bankName,
+      branchName: paymentSettings.bankBranch,
+      accountType: paymentSettings.bankAccountType,
+      accountNumber: paymentSettings.bankAccountNumber,
+      accountHolder: paymentSettings.bankAccountHolder,
+      bankNote: paymentSettings.bankNote
+    }) : legacyBankAccount;
+    const paypayInfo = goPayPayPayload(paymentSettings || (bankSnap.exists ? bankSnap.data() : null));
+    if (paymentMethod === "bank_transfer" && !bankAccount.accountNumber) {
+      throw new HttpsError("failed-precondition", "銀行振込の口座情報が未設定です");
+    }
+    if (paymentMethod === "paypay" && !paypayInfo.paypayDisplayName && !paypayInfo.paypayQrUrl && !paypayInfo.paypayReceiveUrl) {
+      throw new HttpsError("failed-precondition", "PayPayの受取情報が未設定です");
+    }
     const members = goOfferedMembers(campaign);
     const membersById = new Map(members.map((member) => [member.id, member]));
     const requestedItems = request.data?.items;
@@ -6802,7 +6825,7 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       phone: shipping.phone.trim(),
       updatedAt: now
     });
-    if (paymentMethod === "bank_transfer" && bankAccount.accountNumber) {
+    if (paymentMethod === "bank_transfer") {
       transaction.create(orderRef.collection("private").doc("bank"), {
         ...bankAccount,
         sourceCampaignId: campaignId,
