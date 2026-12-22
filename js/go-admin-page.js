@@ -1,7 +1,7 @@
 import { getApps, getApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
-  collection, deleteField, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, updateDoc, writeBatch, addDoc
+  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, startAfter, Timestamp, updateDoc, writeBatch, addDoc
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { getPersistentFirestore } from "./firestore-db.js";
@@ -101,15 +101,22 @@ const groupReady = (group) => group.orders.every((order) => SHIP_READY.has(order
 const groupUnshipped = (group) => group.orders.every((order) => SHIP_READY.has(order.status))
   && !group.hasTracking;
 const groupShipped = (group) => group.orders.every((order) => order.status === "shipped" && order.trackingNumber);
-const hasPaymentHold = (group) => group.hasUnpaid
-const MANUAL_SHIPMENT_BLOCKED_STATUSES = new Set(["cancelled", "expired", "refunded", "refund_pending", "shipped"]);
-const canManuallyRegroup = (group) => !!group?.orders?.length
-  && group.orders.every((order) => !MANUAL_SHIPMENT_BLOCKED_STATUSES.has(order.status) && !order.trackingNumber);
-const canSplitShipmentGroup = (group) => !!group?.orders && group.orders.length > 1
-  && group.orders.every((order) => order.status !== "shipped" && !order.trackingNumber);
+const hasPaymentHold = (group) => group.hasUnpaid;
+const MANUAL_SHIPMENT_BLOCKED_STATUSES = new Set([
+  "cancelled", "expired", "refunded", "refund_pending", "shipped", "completed"
+]);
 const hasCreatedClickPostLabel = (order) => !!(
-  order.csvExportedAt || order.csvExportBatchId || order.shippingLabelCreatedAt || order.shippingLabelMemo
+  order?.csvExportedAt || order?.csvExportBatchId || order?.shippingLabelCreatedAt
+  || order?.shippingLabelMemo || order?.clickpostExported === true
 );
+const orderBlocksManualShipment = (order) => !order
+  || MANUAL_SHIPMENT_BLOCKED_STATUSES.has(order.status)
+  || !!order.trackingNumber
+  || hasCreatedClickPostLabel(order);
+const canManuallyRegroup = (group) => !!group?.orders?.length
+  && group.orders.every((order) => !orderBlocksManualShipment(order));
+const canSplitShipmentGroup = (group) => !!group?.orders && group.orders.length > 1
+  && group.orders.every((order) => !orderBlocksManualShipment(order));
 
 function showError(message) {
   const host = accessStateEl();
@@ -385,7 +392,7 @@ function renderManualShipmentCandidates() {
       <input type="checkbox" data-manual-shipment-candidate="${esc(group.id)}" ${draft.selectedGroupIds.includes(group.id) ? "checked" : ""}>
       <span><strong>${sameBuyer ? `<span class="pill pill-success">同一購入者</span> ` : ""}${group.orders.map((order) => esc(order.orderCode || order.id)).join("、")}</strong>
         <span class="muted">${esc([...new Set(group.orders.map((order) => campaignTitle(order.campaignId)))].join(" / "))} ・ ${group.orders.length}件 / ${group.totalQuantity}枚 ・ ${esc(shipmentAddressText(group.addressOrder.id))}</span>
-        ${group.hasExistingShipment ? `<span class="muted">既存CSVラベルあり（結合時に無効化）</span>` : ""}
+        ${group.hasExistingShipment ? `<span class="muted">クリックポスト書き出し済みのため同梱できません</span>` : ""}
       </span>
     </label>`).join("") || `<div class="empty">同梱できる未発送注文はありません。</div>`}</div>
     <p class="warning-box" id="manual-shipment-error" role="alert"></p>
@@ -414,8 +421,8 @@ function renderManualShipmentConfirmation() {
         <select class="field" data-manual-shipment-address>${addressOptions}</select>
         <span>${esc(shipmentAddressText(addressOrder?.id || ""))}</span>
       </label>`}
-    ${hasExistingLabels ? `<p class="warning-box">出力済みのクリックポストラベルは無効化され、CSV出力記録を解除します。既存ラベルを使用しないことを確認してください。</p>` : ""}
-    ${split ? `<p class="warning-box">発送済み・追跡番号登録済みの注文は分割できません。</p>` : `<p class="warning-box">別募集・別名義の注文を含む場合、注文番号と届け先住所を確認してから確定してください。</p>`}
+    ${hasExistingLabels ? `<p class="warning-box">クリックポスト書き出し済みの注文は同梱・分割できません。</p>` : ""}
+    ${split ? `<p class="warning-box">未発送かつクリックポスト未書き出しの注文だけ分割できます。</p>` : `<p class="warning-box">別募集・別名義の注文を含む場合、注文番号と届け先住所を確認してから確定してください。</p>`}
     <p class="warning-box" id="manual-shipment-error" role="alert"></p>
     ${!split ? `<button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-manual-shipment-back>注文選択に戻る</button>` : ""}
     <button class="button" style="width:100%;margin-top:8px" type="button" data-manual-shipment-save>${split ? "同梱を解除する" : "この内容で同梱する"}</button>
@@ -425,7 +432,7 @@ function renderManualShipmentConfirmation() {
 function openManualShipmentCandidates(orderId) {
   const base = allShipmentGroups().find((group) => group.orders.some((order) => order.id === orderId));
   if (!base || !canManuallyRegroup(base)) {
-    showToast("発送済み・返金済み、または追跡番号登録済みの梱包は変更できません");
+    showToast("未発送かつクリックポスト未書き出しの注文だけ同梱できます");
     return;
   }
   state.manualShipmentDraft = {
@@ -469,7 +476,7 @@ function prepareManualShipmentConfirmation() {
 function openManualShipmentSplit(groupId) {
   const group = allShipmentGroups().find((entry) => entry.id === groupId);
   if (!canSplitShipmentGroup(group)) {
-    showToast("2件以上の未発送注文がある梱包のみ解除できます");
+    showToast("未発送かつクリックポスト未書き出しの注文が2件以上ある梱包だけ解除できます");
     return;
   }
   const members = group.isManual
@@ -519,43 +526,34 @@ async function saveManualShipmentGrouping(button) {
         && group.orders.length >= 2
         && JSON.stringify(shipmentOrderIds(group)) === JSON.stringify(draft.visibleOrderIds)
         && JSON.stringify(currentMembers.map((order) => order.id).sort()) === JSON.stringify(draft.orderIds.slice().sort())
-        && currentMembers.every((order) => order.status !== "shipped" && !order.trackingNumber);
+        && currentMembers.every((order) => !orderBlocksManualShipment(order));
       if (!unchanged) throw new Error("梱包の状態が変わりました。注文一覧を更新してください");
     }
 
     const batch = writeBatch(db);
+    const manualShipmentDenied = new Error("未発送かつクリックポスト未書き出しの注文だけ同梱・分割できます");
     if (draft.mode === "merge") {
       const groupId = `manual-${crypto.randomUUID()}`;
       for (const orderId of draft.orderIds) {
         const order = state.orders.find((entry) => entry.id === orderId);
-        if (!order) throw new Error("対象注文が見つかりません");
-        const patch = {
+        if (!order || orderBlocksManualShipment(order)) throw manualShipmentDenied;
+        batch.update(doc(db, "goOrders", order.id), {
           shipmentGroupId: groupId,
           shipmentGroupManual: true,
           shipmentAddressOrderId: draft.addressOrderId,
           updatedAt: serverTimestamp()
-        };
-        if ("csvExportedAt" in order) patch.csvExportedAt = deleteField();
-        if ("csvExportBatchId" in order) patch.csvExportBatchId = deleteField();
-        if ("shippingLabelCreatedAt" in order) patch.shippingLabelCreatedAt = deleteField();
-        if ("shippingLabelMemo" in order) patch.shippingLabelMemo = deleteField();
-        batch.update(doc(db, "goOrders", order.id), patch);
+        });
       }
     } else {
       for (const orderId of draft.orderIds) {
         const order = state.orders.find((entry) => entry.id === orderId);
-        if (!order) throw new Error("対象注文が見つかりません");
-        const patch = {
+        if (!order || orderBlocksManualShipment(order)) throw manualShipmentDenied;
+        batch.update(doc(db, "goOrders", order.id), {
           shipmentGroupId: `manual-${crypto.randomUUID()}`,
           shipmentGroupManual: true,
           shipmentAddressOrderId: order.id,
           updatedAt: serverTimestamp()
-        };
-        if ("csvExportedAt" in order) patch.csvExportedAt = deleteField();
-        if ("csvExportBatchId" in order) patch.csvExportBatchId = deleteField();
-        if ("shippingLabelCreatedAt" in order) patch.shippingLabelCreatedAt = deleteField();
-        if ("shippingLabelMemo" in order) patch.shippingLabelMemo = deleteField();
-        batch.update(doc(db, "goOrders", order.id), patch);
+        });
       }
     }
     await batch.commit();

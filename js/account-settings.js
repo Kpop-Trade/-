@@ -9,6 +9,7 @@
   let addressLoadGeneration = 0;
   let observedAddressUid = "";
   let addressChangesPending = false;
+  let addressMemoryReady = false;
 
   function uid() {
     return window.currentUser && window.currentUser.uid;
@@ -138,8 +139,19 @@
     };
   }
 
+  function notifyAddressesChanged() {
+    addressMemoryReady = true;
+    try {
+      window.dispatchEvent(new CustomEvent("mybias:addresses-changed", {
+        detail: { defaultId, count: addresses.length }
+      }));
+    } catch (error) {
+      console.warn("Address change event failed:", error?.name || error);
+    }
+  }
+
   function selectedAddressShipping(source) {
-    if (addressChangesPending) {
+    if (addressMemoryReady || addressChangesPending || addresses.length) {
       const selected = addresses.find((item) => item.id === defaultId) || addresses[0];
       return addressShipping(selected);
     }
@@ -148,7 +160,7 @@
       const selected = sourceAddresses.find((item) => item.id === source.defaultAddressId) || sourceAddresses[0];
       return addressShipping(selected);
     }
-    const cached = addresses.length ? { addresses, defaultId } : readAddressCache(uid());
+    const cached = readAddressCache(uid());
     const selected = cached?.addresses?.find((item) => item.id === cached.defaultId) || cached?.addresses?.[0];
     return addressShipping(selected);
   }
@@ -178,6 +190,7 @@
       addresses = stored;
       defaultId = stored.some((item) => item.id === data.defaultAddressId) ? data.defaultAddressId : stored[0].id;
       addressChangesPending = false;
+      addressMemoryReady = true;
       writeAddressCache(userId);
       return true;
     }
@@ -185,6 +198,7 @@
     addresses = legacy ? [legacy] : [];
     defaultId = legacy ? legacy.id : "";
     addressChangesPending = false;
+    addressMemoryReady = true;
     writeAddressCache(userId);
     return true;
   }
@@ -248,8 +262,10 @@
     addresses = nextAddresses;
     defaultId = nextDefaultId;
     addressChangesPending = false;
+    addressMemoryReady = true;
     writeAddressCache(userId);
     renderAddresses();
+    notifyAddressesChanged();
   };
 
   function renderAddresses() {
@@ -394,6 +410,7 @@
     if (cached) {
       addresses = cached.addresses;
       defaultId = cached.defaultId;
+      addressMemoryReady = true;
       renderAddresses();
     } else if (list) {
       list.innerHTML = '<p class="account-hint">読み込み中...</p>';
@@ -471,7 +488,9 @@
       if (!defaultId) defaultId = item.id;
     }
     addressChangesPending = true;
+    addressMemoryReady = true;
     writeAddressCache();
+    notifyAddressesChanged();
     try {
       await persist();
       window.closeAddressEditor();
@@ -489,7 +508,9 @@
     if (event.target?.name !== "default-address" || !selected) return;
     defaultId = selected;
     addressChangesPending = true;
+    addressMemoryReady = true;
     writeAddressCache();
+    notifyAddressesChanged();
     try {
       await persist();
       renderAddresses();
@@ -520,7 +541,9 @@
     addresses = addresses.filter((item) => item.id !== id);
     if (defaultId === id) defaultId = addresses[0]?.id || "";
     addressChangesPending = true;
+    addressMemoryReady = true;
     writeAddressCache();
+    notifyAddressesChanged();
     try {
       await persist();
       renderAddresses();
@@ -551,6 +574,7 @@
           addresses = [];
           defaultId = "";
           addressChangesPending = false;
+          addressMemoryReady = false;
           addressLoadGeneration++;
           hide("address-book-page");
           hide("address-editor-page");
