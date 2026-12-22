@@ -35,7 +35,6 @@ export type GlassTabsProps<T extends string> = {
   /** Classes of the selected (resting) pill; its background colour is the lens colour. */
   highlightClassName?: string
   className?: string
-  overlay?: ReactNode
 }
 
 const sizes = {
@@ -60,7 +59,6 @@ export function GlassTabs<T extends string>({
   size = 'md',
   highlightClassName = 'bg-white dark:bg-neutral-700',
   className = '',
-  overlay,
   ...aria
 }: GlassTabsProps<T>) {
   const vertical = orientation === 'vertical'
@@ -103,7 +101,6 @@ export function GlassTabs<T extends string>({
           </SegmentedControlItem>
         )
       })}
-      {overlay}
     </SegmentedControl>
   )
 }
