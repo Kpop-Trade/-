@@ -1322,7 +1322,7 @@ function renderShop() {
   body().innerHTML = `
     ${galleryHtml(campaignPhotos())}
     <p class="go-bank-payment-method">${esc(shopPaymentMethodLine())}</p>
-    <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
+    <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 24)}時間</p>
     ${roundInventoryLoading
       ? `<p class="go-shop-stock-check" role="status">在庫状況を確認しています。募集内容は先にご覧いただけます。</p>`
       : roundInventoryError
@@ -1579,7 +1579,7 @@ function renderForm(shipping) {
     <div class="go-bank-note">支払い方法を選択してください。注文後も「注文情報」から支払い案内を確認できます。</div>
     <p id="go-checkout-recruitment-state" class="go-bank-status" role="status">募集状態：<strong>${esc(campaignStatus())}</strong></p>
     ${policyCard()}
-    <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 48)}時間</p>
+    <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 24)}時間</p>
     <section class="go-checkout-cart" aria-label="カートの内容">
       <div class="go-cart-list">${cartLinesHtml(false)}</div>
       ${summaryHtml()}
@@ -3710,7 +3710,7 @@ function adminFields() {
       .replace(/銀行振込限定/g, "銀行振込・PayPay対応"),
     startAt: startAt ? Timestamp.fromDate(startAt) : null,
     endAt: endAt ? Timestamp.fromDate(endAt) : null,
-    paymentDeadlineHours: Number(document.getElementById("go-admin-hours")?.value) || 48,
+    paymentDeadlineHours: Number(document.getElementById("go-admin-hours")?.value) || 24,
     termsNote: document.getElementById("go-admin-terms")?.value.trim() || "",
     members,
     selectedMemberIds,
@@ -3770,7 +3770,7 @@ async function openAdmin() {
     <label class="go-bank-label">受付終了日時（日本時間・未指定なら無期限）</label><input id="go-admin-end-at" type="datetime-local" value="${esc(toJstDateTimeLocal(current.endAt))}">
     <p id="go-admin-recruitment-state" class="go-bank-muted" role="status">募集状態：${esc(campaignStatus())}</p>
     <p class="go-bank-muted">送料：1〜5個250円、以降5個ごとに250円</p>
-    <label class="go-bank-label">支払期限（時間）</label><input id="go-admin-hours" type="number" min="1" max="168" value="${esc(current.paymentDeadlineHours || 48)}">
+    <label class="go-bank-label">支払期限（時間）</label><input id="go-admin-hours" type="number" min="1" max="168" value="${esc(current.paymentDeadlineHours || 24)}">
     <label class="go-bank-label">注意事項</label><textarea id="go-admin-terms" maxlength="400" rows="3">${esc(current.termsNote || "")}</textarea>
     ${adminPhotoSectionHtml()}
     <label class="go-bank-label">募集対象メンバー</label>
