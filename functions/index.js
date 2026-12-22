@@ -7,6 +7,7 @@ const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const { randomUUID, randomInt, createHash } = require("crypto");
 const { buildGoShippingEmail } = require("./go-shipping-email");
+const { allocateAutoGoMember } = require("./auto-go-member-allocation");
 // Admin SDK の Storage は GCS 実バケット名（通常 *.appspot.com）を使う
 admin.initializeApp({
   storageBucket: "illit-7ecd4.appspot.com"
@@ -804,60 +805,6 @@ function shuffleArray(list) {
     arr[j] = tmp;
   }
   return arr;
-}
-
-/**
- * 先着枠の割り当て（希望順位どおりに空枠を探す）。
- * preferenceOrder があれば第1〜第N希望を順に試し、なければ wantedMember 固定。
- */
-function allocateAutoGoMember(pool, wantedMember, preferenceOrder) {
-  const members = poolMemberList(pool);
-  if (!members.length) throw new HttpsError("failed-precondition", "pool has no members");
-  const maxParticipants = Math.max(0, Number(pool.maxParticipants) || 0);
-  const currentTotal = Math.max(0, Number(pool.totalCount) || 0);
-  if (maxParticipants && currentTotal >= maxParticipants) {
-    throw new HttpsError("resource-exhausted", "total participant limit reached");
-  }
-  const defaultCap = members.length === 5 ? 4 : members.length === 4 ? 5 : 0;
-  const caps = { ...(pool.memberCaps || {}) };
-  const counts = { ...(pool.memberCounts || {}) };
-  members.forEach((member) => {
-    caps[member] = Number(caps[member]) || defaultCap;
-    counts[member] = Number(counts[member]) || 0;
-  });
-  const order = Array.isArray(preferenceOrder) && preferenceOrder.length
-    ? preferenceOrder.filter((m) => members.includes(m))
-    : (wantedMember ? [wantedMember] : []);
-  if (!order.length) throw new HttpsError("invalid-argument", "unknown member");
-
-  let assigned = null;
-  let assignedRank = 0;
-  for (let i = 0; i < order.length; i += 1) {
-    const candidate = order[i];
-    if (caps[candidate] && counts[candidate] < caps[candidate]) {
-      assigned = candidate;
-      assignedRank = i + 1;
-      break;
-    }
-  }
-  if (!assigned) throw new HttpsError("resource-exhausted", "member slots are full");
-
-  counts[assigned] += 1;
-  const allFilled = members.every((member) => counts[member] >= caps[member]);
-  let targetParticipants = Number(pool.targetParticipants) ||
-    members.reduce((sum, member) => sum + caps[member], 0);
-  if (allFilled) {
-    let remainingCapacity = maxParticipants
-      ? Math.max(0, maxParticipants - members.reduce((sum, member) => sum + caps[member], 0))
-      : members.length * 2;
-    for (const member of members) {
-      if (remainingCapacity < 2) break;
-      caps[member] += 2;
-      remainingCapacity -= 2;
-    }
-    targetParticipants = members.reduce((sum, member) => sum + caps[member], 0);
-  }
-  return { assigned, assignedRank, preferenceOrder: order, caps, counts, targetParticipants, members };
 }
 
 async function confirmAutoGoEntry(poolId, uid, poolData, entryRef) {
@@ -2340,6 +2287,7 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
   let assignedRank = 1;
   let duplicateRequest = false;
   let poolForResponse = {};
+  let allocationForResponse = null;
   await db.runTransaction(async (tx) => {
     const [poolSnap, primaryEntrySnap, userSnap, privateShipSnap, reservationSnap, userEntriesSnap, lotterySettingsSnap] = await Promise.all([
       tx.get(poolRef),
@@ -2410,9 +2358,15 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
       }
     }
 
-    const alloc = allocateAutoGoMember(pool, wantedMember, [wantedMember]);
+    const alloc = allocateAutoGoMember(pool, wantedMember, [wantedMember], poolMemberList(pool), HttpsError);
     assignedMember = alloc.assigned;
     assignedRank = alloc.assignedRank;
+    allocationForResponse = {
+      memberCounts: alloc.counts,
+      memberCaps: alloc.caps,
+      targetParticipants: alloc.targetParticipants,
+      totalCount: (Number(pool.totalCount) || 0) + 1
+    };
     const usesAlbumMemberSlots = !pool.productCategory || pool.productCategory === "album_bonus";
     if (usesAlbumMemberSlots && isWonheeMember(assignedMember) &&
         activeEntries.some((e) => isWonheeMember(e.wantedMember))) {
@@ -2462,10 +2416,15 @@ exports.reserveAutoGoEntry = onCall(async (request) => {
       assignedRank,
       actorUid: uid
     }).catch(() => {});
-    return { ok: true, wantedMember: assignedMember, albumPrice: null, test: true };
+    return { ok: true, wantedMember: assignedMember, albumPrice: null, test: true, ...(allocationForResponse || {}) };
   }
   const priceYen = Number(pool.unitPriceYen || pool.albumPrice || pool.purchasePrice || 0);
-  return { ok: true, wantedMember: assignedMember, albumPrice: priceYen || null };
+  return {
+    ok: true,
+    wantedMember: assignedMember,
+    albumPrice: priceYen || null,
+    ...(allocationForResponse || {})
+  };
 });
 
 exports.cancelAutoGoEntry = onCall(async (request) => {
@@ -5601,7 +5560,7 @@ exports.adminInjectAutoGoDummies = onCall({ timeoutSeconds: 120 }, async (reques
         }
         const members = poolMemberList(pool);
         const preferenceOrder = shuffleArray(members);
-        const alloc = allocateAutoGoMember(pool, preferenceOrder[0], preferenceOrder);
+        const alloc = allocateAutoGoMember(pool, preferenceOrder[0], preferenceOrder, members, HttpsError);
         const entrySeq = (Number(pool.totalCount) || 0) + 1;
         tx.update(poolRef, {
           totalCount: entrySeq,
