@@ -2414,7 +2414,7 @@ function revealPayPay(order, initialInfo = null) {
 
 async function myOrders(orderId = "", ownerUid = uid()) {
   let directOrder = null;
-  if (orderId && !orderId.includes("/")) {
+  if (orderId && !orderId.includes("/") && !/^GO-[A-Z0-9]{4}$/.test(orderId)) {
     try {
       const targetSnap = await getDoc(doc(db(), "goOrders", orderId));
       if (targetSnap.exists() && targetSnap.data()?.uid === ownerUid) {
@@ -2613,7 +2613,37 @@ function orderPhoto(order) {
   const itemPhoto = (order.items || [])
     .map((item) => httpsPhotoUrl(item.imageUrl || item.photoUrl || item.image))
     .find(Boolean);
-  return itemPhoto || campaignPhotos()[0] || "";
+  return itemPhoto || httpsPhotoUrl(order.productImageUrl)
+    || (Array.isArray(order.productImageUrls) ? order.productImageUrls.map(httpsPhotoUrl).find(Boolean) : "")
+    || "";
+}
+const buyerOrderCampaignCache = new Map();
+async function loadBuyerOrderCampaign(order) {
+  const title = String(order.productTitle || order.campaignTitle || order.productName || "").trim();
+  const photos = [
+    httpsPhotoUrl(order.productImageUrl),
+    ...(Array.isArray(order.productImageUrls) ? order.productImageUrls.map(httpsPhotoUrl) : [])
+  ].filter((url, index, list) => url && list.indexOf(url) === index);
+  if (title && photos.length) return { title, imageUrls: photos };
+  const campaignId = String(order.campaignId || "");
+  if (!/^[A-Za-z0-9_-]{1,120}$/.test(campaignId)) return { title, imageUrls: photos };
+  let campaignPromise = buyerOrderCampaignCache.get(campaignId);
+  if (!campaignPromise) {
+    campaignPromise = getDoc(doc(db(), "goCampaigns", campaignId))
+      .then((snapshot) => snapshot.exists() ? snapshot.data() || {} : {})
+      .catch((error) => {
+        buyerOrderCampaignCache.delete(campaignId);
+        console.warn("GO order campaign snapshot read failed", { campaignId, code: error?.code || "", error });
+        return {};
+      });
+    buyerOrderCampaignCache.set(campaignId, campaignPromise);
+  }
+  const campaignSnapshot = await campaignPromise;
+  const campaignImageUrls = campaignPhotos(campaignSnapshot);
+  return {
+    title: title || String(campaignSnapshot.title || "").trim(),
+    imageUrls: photos.length ? photos : campaignImageUrls
+  };
 }
 function orderStatusClass(status) {
   if (CANCELLED_ORDER_STATUSES.has(status)) return "is-muted";
@@ -2642,7 +2672,7 @@ function buyerOrderListCardHtml(order) {
       ${photo ? `<img class="go-order-list-thumb" src="${esc(photo)}" alt="" loading="lazy" decoding="async">` : `<span class="go-order-list-thumb is-empty" aria-hidden="true"></span>`}
       <span class="go-order-list-copy">
         <span class="go-order-list-top">
-          <strong class="go-order-list-product">${esc(order.productName || order.campaignTitle || campaign?.title || "公式 共同購入")}</strong>
+          <strong class="go-order-list-product">${esc(order.productTitle || order.productName || order.campaignTitle || "公式 共同購入")}</strong>
           <span class="go-bank-status ${orderStatusClass(order.status)}">${esc(orderStatusLabel(order))}</span>
         </span>
         <span class="go-order-code">${esc(orderCode)}</span>
@@ -2781,7 +2811,7 @@ function buyerPayPayReportHtml(order) {
     <p class="go-bank-error" data-paypay-report-error role="alert"></p>
   </section>`;
 }
-function buyerOrderDetailHtml(order, refundBank, orderMode, trackingOrder) {
+function buyerOrderDetailHtml(order, refundBank, orderMode, trackingOrder, orderCampaign) {
   const isHistory = orderMode === "history";
   const orderCode = order.orderCode || order.id;
   const items = Array.isArray(order.items) ? order.items : [];
@@ -2810,14 +2840,14 @@ function buyerOrderDetailHtml(order, refundBank, orderMode, trackingOrder) {
       <section class="go-order-policy"><strong>キャンセル・返金規定</strong><p>お申し込み・ご入金後の購入者都合によるキャンセル・返金はできません。商品を確保できなかった場合のみ全額返金いたします。</p></section>
     </div>
   </details>`;
-  const primaryPhoto = orderPhoto(order);
+  const primaryPhoto = orderPhoto(order) || orderCampaign?.imageUrls?.[0] || "";
   const photos = primaryPhoto
-    ? [primaryPhoto, ...campaignPhotos().filter((url) => url !== primaryPhoto)]
-    : campaignPhotos();
+    ? [primaryPhoto, ...(orderCampaign?.imageUrls || []).filter((url) => url !== primaryPhoto)]
+    : (orderCampaign?.imageUrls || []);
   return `<section id="go-order-detail" class="go-order-detail-screen" data-order="${esc(order.id)}">
     ${photos.length ? galleryHtml(photos, true) : `<div class="go-order-photo-empty" aria-label="商品画像なし">商品画像</div>`}
     <div class="go-order-detail-summary">
-      <div class="go-order-detail-top"><h3>${esc(campaign?.title || "公式 共同購入")}</h3><span class="go-bank-status ${orderStatusClass(order.status)}">${esc(orderStatusLabel(order))}</span></div>
+      <div class="go-order-detail-top"><h3>${esc(order.productTitle || order.campaignTitle || orderCampaign?.title || "公式 共同購入")}</h3><span class="go-bank-status ${orderStatusClass(order.status)}">${esc(orderStatusLabel(order))}</span></div>
       <p class="go-order-detail-code">${esc(orderCode)}</p>
       <ul class="go-order-member-lines">${items.map((item) => `<li>${esc(item.memberName || "メンバー")} × ${esc(item.qty)}</li>`).join("") || "<li>購入内容を確認できません</li>"}</ul>
       ${order.isBundled ? `<p class="go-bank-muted">同梱先：#${esc(order.bundleParentOrderCode || order.bundleParentOrderId || "")} · 合算${esc(order.bundleTotalQuantity || order.totalQuantity || 0)}枚 · 差額送料 ${yen(order.shippingFee)}</p>` : ""}
@@ -2961,7 +2991,7 @@ async function paintMyOrders(orders, orderId, orderMode, renderId, loadPrivateDe
   if (renderId !== buyerOrderRenderId) return;
   if (orders.complete !== false) publishGoOrderCount(orders);
   if (orderId) {
-    const order = orders.find((row) => row.id === orderId);
+    const order = orders.find((row) => row.id === orderId || row.orderCode === orderId);
     if (order) {
       if (!ACTIVE_ORDER_STATUSES.has(order.status)) {
         orderMode = "history";
@@ -2973,10 +3003,12 @@ async function paintMyOrders(orders, orderId, orderMode, renderId, loadPrivateDe
         ? await loadRefundBank(order.id)
         : null;
       if (renderId !== buyerOrderRenderId) return;
+      const orderCampaign = await loadBuyerOrderCampaign(order);
+      if (renderId !== buyerOrderRenderId) return;
       const shipmentGroup = buildShipmentGroups(orders).find((group) => group.orders.some((row) => row.id === order.id));
       const shippedOrder = shipmentGroup?.orders.slice().reverse().find((row) => row.status === "shipped" && row.trackingNumber);
       body().removeAttribute("aria-busy");
-      body().innerHTML = buyerOrderDetailHtml(order, refundBank, orderMode, shippedOrder || order);
+      body().innerHTML = buyerOrderDetailHtml(order, refundBank, orderMode, shippedOrder || order, orderCampaign);
       animateBuyerOrderContent();
       if (orderMode !== "history" && order.status === "awaiting_payment") {
         bindPaymentAmountCopy(order);

@@ -6838,6 +6838,11 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       orderCode,
       uid: request.auth.uid,
       campaignId,
+      productTitle: String(campaign.title || "").trim().slice(0, 300),
+      productImageUrls: (Array.isArray(campaign.imageUrls) ? campaign.imageUrls : [])
+        .map((url) => typeof url === "string" && /^https:\/\//i.test(url) && url.length <= 2048 ? url : "")
+        .filter(Boolean)
+        .slice(0, 10),
       items,
       totalQuantity: itemCount,
       totalAmount: goodsTotal + shippingFee,
@@ -6866,6 +6871,10 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       createdAt: now,
       updatedAt: now
     };
+    order.productImageUrl = order.productImageUrls[0]
+      || (typeof campaign.coverImageUrl === "string" && /^https:\/\//i.test(campaign.coverImageUrl) && campaign.coverImageUrl.length <= 2048
+        ? campaign.coverImageUrl
+        : "");
     if (paymentMethod === "paypay") {
       if (paypayLink) order.paypayLink = paypayLink;
       if (paypaySenderName) order.paypaySenderName = paypaySenderName;

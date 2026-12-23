@@ -3043,7 +3043,8 @@ service cloud.firestore {
 
       function goOrderKeysOk(data) {
         return data.keys().hasOnly([
-            'orderCode', 'uid', 'campaignId', 'items', 'totalAmount', 'shippingFee',
+            'orderCode', 'uid', 'campaignId', 'productTitle', 'productImageUrl', 'productImageUrls',
+            'items', 'totalAmount', 'shippingFee',
             'transferName', 'contact', 'xHandle', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
             'status', 'paymentDeadline', 'paymentMethod', 'paymentReportedAt',
             'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
@@ -3070,6 +3071,15 @@ service cloud.firestore {
           ))
           && (!data.keys().hasAny(['agreedCancellationPolicy']) || data.agreedCancellationPolicy is bool)
           && (!data.keys().hasAny(['agreedAt']) || data.agreedAt is timestamp)
+          && (!data.keys().hasAny(['productTitle']) || (
+            data.productTitle is string && data.productTitle.size() <= 300
+          ))
+          && (!data.keys().hasAny(['productImageUrl']) || (
+            data.productImageUrl is string && data.productImageUrl.size() <= 2048
+          ))
+          && (!data.keys().hasAny(['productImageUrls']) || (
+            data.productImageUrls is list && data.productImageUrls.size() <= 10
+          ))
           && (!data.keys().hasAny(['paymentMethod']) || data.paymentMethod in ['bank_transfer', 'paypay'])
           && (!data.keys().hasAny(['paymentReportedAt']) || data.paymentReportedAt is timestamp)
           && (!data.keys().hasAny(['paypayLink']) || (
