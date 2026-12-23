@@ -51,6 +51,20 @@ function getResendCredentials() {
   return apiKey && from ? { apiKey, from } : null;
 }
 
+async function resendApiError(response) {
+  const body = (await response.text()).trim();
+  let detail = body;
+  try {
+    const payload = JSON.parse(body);
+    const fields = [payload.name, payload.message]
+      .filter((value) => typeof value === "string" && value.trim());
+    if (fields.length) detail = fields.join(": ");
+  } catch {
+    // Keep the response body as-is when it isn't JSON.
+  }
+  return new Error(`Resend API error (${response.status})${detail ? `: ${detail}` : ""}`);
+}
+
 function logResendSkipped(flow, details = {}) {
   logger.info("Resend email skipped because email configuration is missing", {
     flow,
@@ -7608,7 +7622,7 @@ async function sendGoShippingEmailByTracking(orderId) {
       },
       body: JSON.stringify({ from: credentials.from, to: claimResult.to, subject: message.subject, text: message.text, html: message.html })
     });
-    if (!response.ok) throw new Error(`Resend API error (${response.status})`);
+    if (!response.ok) throw await resendApiError(response);
     await db.runTransaction(async (transaction) => {
       const snapshots = [];
       for (const id of claimResult.orderIds) {
@@ -7727,7 +7741,7 @@ async function sendGoReceiptEmail(orderId, forceResend = false) {
       },
       body: JSON.stringify({ from: credentials.from, to: claim.to, subject: message.subject, text: message.text, html: message.html })
     });
-    if (!response.ok) throw new Error(`Resend API error (${response.status})`);
+    if (!response.ok) throw await resendApiError(response);
     await orderRef.update({
       receiptEmailSentAt: FV.serverTimestamp(),
       receiptEmailTo: claim.to,
@@ -7963,7 +7977,7 @@ async function sendGoShippingEmail(shipmentGroupId, forceResend = false) {
         },
         body: JSON.stringify({ from: credentials.from, to: email, subject, text, html })
       });
-      if (!response.ok) throw new Error(`Resend API error (${response.status})`);
+      if (!response.ok) throw await resendApiError(response);
       const sentAt = FV.serverTimestamp();
       await Promise.all(deliveryOrders.map((order) => db.doc(`goOrders/${order.id}`).update({
         shippingEmailSentAt: sentAt,
@@ -7975,7 +7989,11 @@ async function sendGoShippingEmail(shipmentGroupId, forceResend = false) {
     } catch (error) {
       const message = String(error.message || "発送完了メールの送信に失敗しました").slice(0, 200);
       errors.push(message);
-      console.error("go shipping email send failed", { shipmentGroupId: groupId, code: error.code || "unknown" });
+      console.error("go shipping email send failed", {
+        shipmentGroupId: groupId,
+        code: error.code || "unknown",
+        message
+      });
       await Promise.all(deliveryOrders.map((order) => db.doc(`goOrders/${order.id}`).update({
         shippingEmailError: message
       })));
