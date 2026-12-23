@@ -10,6 +10,12 @@ const { buildGoShippingEmail } = require("./go-shipping-email");
 const { allocateAutoGoMember } = require("./auto-go-member-allocation");
 const { goRoundBundleViolations } = require("./go-round-bundle");
 const { DEFAULT_INITIAL_SLOTS_PER_MEMBER, goCurrentRound } = require("./go-round-inventory");
+const {
+  buildGoBundleCandidates,
+  calculateBundleShippingFee,
+  calculateShippingFee,
+  orderQuantity
+} = require("./go-bundle-shipping");
 // Admin SDK の Storage は GCS 実バケット名（通常 *.appspot.com）を使う
 admin.initializeApp({
   storageBucket: "illit-7ecd4.appspot.com"
@@ -6560,11 +6566,6 @@ function goOrderQuantityByMember(order) {
   return quantities;
 }
 
-function goShippingFeeForItemCount(itemCount) {
-  const quantity = Math.max(0, Math.floor(Number(itemCount) || 0));
-  return quantity > 0 ? Math.ceil(quantity / 5) * 250 : 0;
-}
-
 function goCountsFromOrders(orderDocs, memberIds) {
   const allowed = new Set(memberIds);
   const counts = Object.fromEntries(memberIds.map((id) => [id, 0]));
@@ -6643,6 +6644,31 @@ exports.getGoRoundStatus = onCall(async (request) => {
   });
 });
 
+exports.getGoBundleOptions = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError("unauthenticated", "ログインが必要です");
+  const campaignId = String(request.data?.campaignId || "");
+  if (!goCampaignIdIsValid(campaignId)) throw new HttpsError("invalid-argument", "募集が見つかりません");
+  const campaignSnap = await db.doc(`goCampaigns/${campaignId}`).get();
+  const campaign = campaignSnap.exists ? campaignSnap.data() || {} : null;
+  if (!campaign || !goCampaignIsOfficial(campaignId, campaign) || campaign.deleted === true || campaign.deletedAt) {
+    throw new HttpsError("not-found", "募集が見つかりません");
+  }
+  const ordersSnap = await db.collection("goOrders")
+    .where("campaignId", "==", campaignId)
+    .where("uid", "==", uid)
+    .get();
+  const paymentMethod = request.data?.paymentMethod == null
+    ? ""
+    : String(request.data.paymentMethod);
+  return {
+    options: buildGoBundleCandidates(ordersSnap.docs.map((snapshot) => ({
+      ...snapshot.data(),
+      id: snapshot.id
+    })), paymentMethod)
+  };
+});
+
 exports.createOfficialGoOrder = onCall(async (request) => {
   if (!request.auth?.uid) throw new HttpsError("unauthenticated", "ログインが必要です");
   const campaignId = String(request.data?.campaignId || "");
@@ -6697,6 +6723,12 @@ exports.createOfficialGoOrder = onCall(async (request) => {
   const paymentSettingsRef = db.doc("settings/payment");
   const orderRef = db.collection("goOrders").doc();
   const orderCode = "GO-" + Array.from({ length: 4 }, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[randomInt(32)]).join("");
+  const bundleParentOrderId = request.data?.bundleParentOrderId == null
+    ? ""
+    : String(request.data.bundleParentOrderId);
+  if (bundleParentOrderId.length > 128 || bundleParentOrderId.includes("/")) {
+    throw new HttpsError("invalid-argument", "同梱先の注文を確認してください");
+  }
   const result = await db.runTransaction(async (transaction) => {
     const campaignSnap = await transaction.get(campaignRef);
     if (!campaignSnap.exists) throw new HttpsError("failed-precondition", "募集内容を読み込めません");
@@ -6733,6 +6765,21 @@ exports.createOfficialGoOrder = onCall(async (request) => {
     }
     if (paymentMethod === "paypay" && !paypayInfo.paypayDisplayName && !paypayInfo.paypayQrUrl && !paypayInfo.paypayReceiveUrl) {
       throw new HttpsError("failed-precondition", "PayPayの受取情報が未設定です");
+    }
+    const buyerOrdersQuery = db.collection("goOrders")
+      .where("campaignId", "==", campaignId)
+      .where("uid", "==", request.auth.uid);
+    const buyerOrdersSnap = await transaction.get(buyerOrdersQuery);
+    const buyerOrders = buyerOrdersSnap.docs.map((snapshot) => ({
+      ...snapshot.data(),
+      id: snapshot.id
+    }));
+    const bundleOptions = buildGoBundleCandidates(buyerOrders, paymentMethod);
+    const bundleOption = bundleParentOrderId
+      ? bundleOptions.find((option) => option.parentOrderId === bundleParentOrderId)
+      : null;
+    if (bundleParentOrderId && !bundleOption) {
+      throw new HttpsError("failed-precondition", "同梱できる未発送注文が更新されました。配送方法を選び直してください。");
     }
     const members = goOfferedMembers(campaign);
     const membersById = new Map(members.map((member) => [member.id, member]));
@@ -6776,7 +6823,10 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       }
     }
     const itemCount = items.reduce((sum, item) => sum + item.qty, 0);
-    const shippingFee = goShippingFeeForItemCount(itemCount);
+    const bundleTotalQuantity = bundleOption ? bundleOption.totalQuantity + itemCount : itemCount;
+    const shippingFee = bundleOption
+      ? calculateBundleShippingFee(bundleOption.totalQuantity, itemCount, bundleOption.shippingFeePaid)
+      : calculateShippingFee(itemCount);
     const goodsTotal = items.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
     if (shippingFee > 100000 || goodsTotal + shippingFee > 2000000) {
       throw new HttpsError("failed-precondition", "募集金額の上限を超えています");
@@ -6789,8 +6839,20 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       uid: request.auth.uid,
       campaignId,
       items,
+      totalQuantity: itemCount,
       totalAmount: goodsTotal + shippingFee,
       shippingFee,
+      shippingFeePaid: 0,
+      shippingFeeCharged: shippingFee,
+      isBundled: !!bundleOption,
+      bundledWithOrderId: bundleOption?.parentOrderId || null,
+      bundleParentOrderId: bundleOption?.parentOrderId || null,
+      bundleParentOrderCode: bundleOption?.parentOrderCode || null,
+      bundleTotalQuantity,
+      ...(bundleOption ? {
+        bundleGroupId: bundleOption.groupId,
+        shipmentGroupId: bundleOption.groupId
+      } : {}),
       paymentMethod,
       transferName: shipping.transferName.trim(),
       contact: contact.contact.trim(),
@@ -6835,6 +6897,40 @@ exports.createOfficialGoOrder = onCall(async (request) => {
         copiedAt: now
       });
     }
+    if (bundleOption) {
+      const parentOrder = buyerOrders.find((order) => order.id === bundleOption.parentOrderId);
+      const groupOrders = buyerOrders.filter((order) => bundleOption.orderIds.includes(order.id));
+      if (!parentOrder || groupOrders.length !== bundleOption.orderIds.length || groupOrders.length > 200) {
+        throw new HttpsError("failed-precondition", "同梱できる注文を確認できませんでした。配送方法を選び直してください。");
+      }
+      const existingBundle = groupOrders.every((order) => !!order.bundleGroupId || !!order.shipmentGroupId);
+      const cumulativePaid = existingBundle
+        ? groupOrders.reduce((total, order) => {
+          const paid = order.shippingFeePaid == null
+            ? Math.max(0, Math.floor(Number(order.shippingFee) || 0))
+            : Math.max(0, Math.floor(Number(order.shippingFeePaid) || 0));
+          return total + paid;
+        }, 0)
+        : calculateShippingFee(bundleOption.totalQuantity);
+      groupOrders.forEach((order) => {
+        const orderRef = db.doc(`goOrders/${order.id}`);
+        const isParent = order.id === bundleOption.parentOrderId;
+        const shippingFeePaid = existingBundle
+          ? (order.shippingFeePaid == null
+            ? Math.max(0, Math.floor(Number(order.shippingFee) || 0))
+            : Math.max(0, Math.floor(Number(order.shippingFeePaid) || 0)))
+          : (isParent ? cumulativePaid : 0);
+        transaction.update(orderRef, {
+          bundleGroupId: bundleOption.groupId,
+          bundleParentOrderId: bundleOption.parentOrderId,
+          shipmentGroupId: bundleOption.groupId,
+          isBundled: !isParent,
+          bundledWithOrderId: isParent ? null : bundleOption.parentOrderId,
+          totalQuantity: orderQuantity(order),
+          shippingFeePaid
+        });
+      });
+    }
     writeGoInventory(transaction, inventory, nextCounts, campaignId);
     return {
       id: orderRef.id,
@@ -6842,6 +6938,10 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       deadlineAtMs: paymentDeadline.toMillis(),
       totalAmount: order.totalAmount,
       shippingFee,
+      isBundled: !!bundleOption,
+      bundleParentOrderId: bundleOption?.parentOrderId || null,
+      bundleParentOrderCode: bundleOption?.parentOrderCode || null,
+      bundleTotalQuantity,
       bankAccount: paymentMethod === "bank_transfer" ? bankAccount : null,
       paypayInfo: paymentMethod === "paypay" ? paypayInfo : null
     };
@@ -6904,7 +7004,7 @@ exports.requestOfficialGoOrderBundle = onCall(async (request) => {
         throw new HttpsError("failed-precondition", "申請中または承認済みの注文が含まれています");
       }
     }
-    const shippingFee = goShippingFeeForItemCount(itemCount);
+    const shippingFee = calculateShippingFee(itemCount);
     bundleRequest.itemCount = itemCount;
     bundleRequest.shippingFee = shippingFee;
     bundleRequest.previousShippingFee = currentShipping;
@@ -6972,6 +7072,11 @@ exports.updateOfficialGoOrderStatus = onCall(async (request) => {
       const patch = { status: nextStatus, updatedAt: FV.serverTimestamp() };
       if (["confirmed", "paid"].includes(nextStatus) && !["confirmed", "paid"].includes(order.status)) {
         patch.confirmedAt = FV.serverTimestamp();
+      }
+      if (["confirmed", "paid", "preparing"].includes(nextStatus)
+        && (order.shippingFeePaid == null || Number(order.shippingFeePaid) === 0)
+        && Number.isFinite(Number(order.shippingFeeCharged ?? order.shippingFee))) {
+        patch.shippingFeePaid = Math.max(0, Math.floor(Number(order.shippingFeeCharged ?? order.shippingFee)));
       }
       if (nextStatus === "refund_pending") {
         const reason = String(request.data?.reason || "").trim().slice(0, 400);
@@ -7163,7 +7268,10 @@ exports.notifyGoBuyerOnOrderCreated = onDocumentCreated("goOrders/{orderId}", as
     ? new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "medium", timeStyle: "short" }).format(deadline)
     : "注文詳細をご確認ください";
   const orderCode = String(order.orderCode || event.params.orderId);
-  const text = `注文 ${orderCode}: ${goOrderItemsText(order) || "購入内容"} / 合計 ¥${(Number(order.totalAmount) || 0).toLocaleString("ja-JP")} / 支払期限 ${deadlineText}`;
+  const bundleText = order.isBundled
+    ? `同梱先 #${order.bundleParentOrderCode || order.bundleParentOrderId}・合算${Number(order.bundleTotalQuantity) || Number(order.totalQuantity) || 0}枚・差額送料 ¥${(Number(order.shippingFee) || 0).toLocaleString("ja-JP")} / `
+    : "";
+  const text = `注文 ${orderCode}: ${bundleText}${goOrderItemsText(order) || "購入内容"} / 合計 ¥${(Number(order.totalAmount) || 0).toLocaleString("ja-JP")} / 支払期限 ${deadlineText}`;
   await notify(order.uid, {
     id: goNotificationEventId("go-buyer-awaiting", event, event.params.orderId),
     title: "共同購入の応募を受け付けました",
@@ -7347,6 +7455,11 @@ function buildGoReceiptEmail(order, recipientName, confirmedAt, orderId) {
     `${recipientName} 様`,
     "ご入金を確認しました。購入明細をお知らせします。",
     `注文番号: #${orderCode}`,
+    ...(order.isBundled ? [
+      `同梱先の注文番号: #${String(order.bundleParentOrderCode || order.bundleParentOrderId || "")}`,
+      `合算枚数: ${Math.max(0, Math.floor(Number(order.bundleTotalQuantity) || 0))}枚`,
+      `今回の差額送料: ${goReceiptYen(order.shippingFee)}`
+    ] : []),
     `入金確認日時: ${goReceiptDate(confirmedAt)}`,
     "",
     "購入内容:",
@@ -7365,7 +7478,9 @@ function buildGoReceiptEmail(order, recipientName, confirmedAt, orderId) {
     <main style="max-width:680px;margin:auto;padding:24px;background:#fff;border:1px solid #e5e7eb;border-radius:16px">
       <h1 style="font-size:20px">ご入金確認・購入明細</h1>
       <p>${goReceiptHtmlEscape(recipientName)} 様<br>ご入金を確認しました。以下の内容をご確認ください。</p>
-      <p><strong>注文番号:</strong> #${goReceiptHtmlEscape(orderCode)}<br><strong>入金確認日時:</strong> ${goReceiptHtmlEscape(goReceiptDate(confirmedAt))}</p>
+      <p><strong>注文番号:</strong> #${goReceiptHtmlEscape(orderCode)}${order.isBundled
+        ? `<br><strong>同梱先の注文番号:</strong> #${goReceiptHtmlEscape(order.bundleParentOrderCode || order.bundleParentOrderId || "")}<br><strong>合算枚数:</strong> ${Math.max(0, Math.floor(Number(order.bundleTotalQuantity) || 0))}枚<br><strong>今回の差額送料:</strong> ${goReceiptYen(order.shippingFee)}`
+        : ""}<br><strong>入金確認日時:</strong> ${goReceiptHtmlEscape(goReceiptDate(confirmedAt))}</p>
       <h2 style="font-size:16px">購入内容</h2>
       <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">
         <thead><tr><th align="left">商品名</th><th align="left">メンバー</th><th align="left">個別/セット</th><th>数量</th><th align="right">単価</th><th align="right">小計</th></tr></thead>

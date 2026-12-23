@@ -991,6 +991,40 @@
 }
 .go-cart-summary-total { margin-top: 8px; font-size: 15px; font-weight: 800; }
 .go-cart-dock { margin-top: 8px; }
+.go-bundle-options-status {
+  margin: 10px 0;
+  color: #667085;
+  font-size: 12px;
+}
+.go-bundle-options {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+  padding: 0;
+  border: 0;
+}
+.go-bundle-options legend {
+  margin-bottom: 6px;
+  color: #111827;
+  font-size: 13px;
+  font-weight: 800;
+}
+.go-bundle-option {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .7);
+  color: #344054;
+  font-size: 12px;
+}
+.go-bundle-option:has(input:checked) { border-color: #de587c; background: #fff7fa; }
+.go-bundle-option input { width: 18px; height: 18px; margin: 1px 0 0; flex: 0 0 auto; accent-color: #de587c; }
+.go-bundle-option span { display: grid; gap: 4px; min-width: 0; }
+.go-bundle-option strong { color: #111827; line-height: 1.4; }
+.go-bundle-option small { color: #667085; font-size: 11px; line-height: 1.45; }
 .go-orders-link {
   display: block;
   width: auto !important;
