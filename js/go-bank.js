@@ -9,6 +9,7 @@ import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from 
 import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-members";
 import { isCampaignMemberSelected } from "./go-campaign-members.mjs?v=20261220-campaign-members";
 import { goRoundBundleRequirements, goRoundBundleRule } from "./go-round-bundle.mjs?v=20261223-round-bundle";
+import { calculateBundleShippingFee, calculateShippingFee } from "./go-shipping-fee.mjs?v=20261223-bundle-shipping";
 
 const CAMPAIGN_ID = "official";
 const STATUS_LABEL = {
@@ -29,6 +30,7 @@ const MEMBERS = ["ウォニ", "ミンジュ", "イロハ", "モカ", "ユナ"];
 const DEFAULT_INITIAL_SLOTS_PER_MEMBER = 3;
 const RECEIPT_EMAIL_MISSING = "メールアドレス未登録";
 const CHECKOUT_SHIPPING_TIMEOUT_MS = 10000;
+const BUNDLE_OPTIONS_TIMEOUT_MS = 8000;
 const ROUND_INVENTORY_TIMEOUT_MS = 5000;
 const CAMPAIGN_LOAD_TIMEOUT_MS = 5000;
 const SHOP_CAMPAIGN_CACHE_KEY = "mybias_go_campaign_cache_v1";
@@ -56,19 +58,17 @@ let campaignSelectionRequest = 0;
 let campaignSubscriptionGeneration = 0;
 let submitting = false;
 const CART_KEY = "mybias_go_cart_official";
-const GO_SHIPPING_RATE = 250;
-const GO_SHIPPING_ITEM_UNIT = 5;
-
-function goShippingFeeForItemCount(itemCount) {
-  const quantity = Math.max(0, Math.floor(Number(itemCount) || 0));
-  return quantity > 0 ? Math.ceil(quantity / GO_SHIPPING_ITEM_UNIT) * GO_SHIPPING_RATE : 0;
-}
 const CHECKOUT_CONTACT_KEY = "mybias_go_contact_v1";
 const QTY_MAX = 1;
 let sheetMode = "shop";
 let checkoutIds = null;
 let checkoutOverride = null;
 let checkoutPaymentMethod = "bank_transfer";
+let bundleOptions = [];
+let bundleOptionsLoading = false;
+let bundleOptionsError = "";
+let selectedBundleParentId = "";
+let bundleOptionsRequest = 0;
 let paymentSettings = { ...DEFAULT_PAYMENT_SETTINGS };
 let paymentSettingsLoaded = false;
 let paymentSettingsError = "";
@@ -599,7 +599,7 @@ function cartDetail() {
     recruitmentStatus: campaignStatus(),
     campaignId: activeCampaignId,
     title: campaign?.title || "公式 共同購入",
-    shippingFee: goShippingFeeForItemCount(count),
+    shippingFee: calculateShippingFee(count),
     photo: campaignPhotos()[0] || "",
     roundReady: hasRoundInventory() && !roundInventoryError,
     roundInventoryError: !!roundInventoryError,
@@ -829,12 +829,30 @@ function selectedItems() {
     unitPrice: line.unitPrice
   }));
 }
+function selectedBundleOption() {
+  return bundleOptions.find((option) => String(option.parentOrderId) === selectedBundleParentId) || null;
+}
+function checkoutShippingFee(itemCount = selectedItems().reduce((sum, item) => sum + item.qty, 0)) {
+  const option = selectedBundleOption();
+  return option
+    ? calculateBundleShippingFee(option.totalQuantity, itemCount, option.shippingFeePaid)
+    : calculateShippingFee(itemCount);
+}
 function totals() {
   const items = selectedItems();
   const goods = items.reduce((sum, item) => sum + item.unitPrice * item.qty, 0);
   const itemCount = items.reduce((sum, item) => sum + Math.max(0, Math.floor(Number(item.qty) || 0)), 0);
-  const shippingFee = goShippingFeeForItemCount(itemCount);
-  return { items, goods, shippingFee, total: goods + shippingFee };
+  const bundle = selectedBundleOption();
+  const shippingFee = checkoutShippingFee(itemCount);
+  return {
+    items,
+    goods,
+    itemCount,
+    shippingFee,
+    bundle,
+    bundleTotalQuantity: bundle ? bundle.totalQuantity + itemCount : itemCount,
+    total: goods + shippingFee
+  };
 }
 function summaryHtml() {
   const t = totals();
@@ -852,6 +870,85 @@ function paintTotal() {
   const holder = document.createElement("div");
   holder.innerHTML = summaryHtml();
   box.replaceWith(holder.firstElementChild);
+  const paypayTotal = document.querySelector(".go-paypay-checkout-total strong");
+  if (paypayTotal) paypayTotal.textContent = yen(totals().total);
+}
+function bundleOptionsHtml() {
+  if (bundleOptionsLoading) return `<p class="go-bundle-options-status" role="status">同梱できる未発送注文を確認しています…</p>`;
+  if (bundleOptionsError) return `<p class="go-bundle-options-status" role="status">${esc(bundleOptionsError)}</p>`;
+  if (!bundleOptions.length) return "";
+  const t = totals();
+  return `<fieldset class="go-bundle-options">
+    <legend>配送方法</legend>
+    ${bundleOptions.map((option) => {
+      const selected = String(option.parentOrderId) === selectedBundleParentId;
+      const fee = calculateBundleShippingFee(option.totalQuantity, t.itemCount, option.shippingFeePaid);
+      return `<label class="go-bundle-option">
+        <input type="radio" name="go-bundle-choice" value="${esc(option.parentOrderId)}" ${selected ? "checked" : ""}>
+        <span><strong>過去の注文（注文番号: #${esc(option.parentOrderCode)} / 既存${esc(option.totalQuantity)}枚）と同梱する【おすすめ】</strong>
+          <small>すでにご注文いただいた未発送の商品とまとめて発送します。（5枚ごとに250円）</small>
+          <small>今回の差額送料: ${yen(fee)}</small>
+        </span>
+      </label>`;
+    }).join("")}
+    <label class="go-bundle-option">
+      <input type="radio" name="go-bundle-choice" value="separate" ${selectedBundleParentId ? "" : "checked"}>
+      <span><strong>別々に発送する（通常配送）</strong>
+        <small>今回の注文のみで個別に発送します。</small>
+        <small>通常送料: ${yen(calculateShippingFee(t.itemCount))}</small>
+      </span>
+    </label>
+  </fieldset>`;
+}
+function paintBundleOptions() {
+  const container = document.getElementById("go-bundle-options");
+  if (!container) return;
+  container.innerHTML = bundleOptionsHtml();
+  container.querySelectorAll("[name='go-bundle-choice']").forEach((input) => {
+    input.addEventListener("change", () => {
+      selectedBundleParentId = input.value === "separate" ? "" : input.value;
+      paintBundleOptions();
+      paintTotal();
+      syncGoLiquidConfirm();
+    });
+  });
+}
+async function loadGoBundleOptions() {
+  const attempt = ++bundleOptionsRequest;
+  let timeoutId;
+  try {
+    const request = httpsCallable(getFunctions(getApp(), "asia-northeast1"), "getGoBundleOptions")({
+      campaignId: activeCampaignId,
+      paymentMethod: checkoutPaymentMethod || "bank_transfer"
+    });
+    const response = await Promise.race([
+      request,
+      new Promise((_, reject) => {
+        timeoutId = window.setTimeout(
+          () => reject(new Error("同梱可能な注文の確認がタイムアウトしました")),
+          BUNDLE_OPTIONS_TIMEOUT_MS
+        );
+      })
+    ]);
+    if (attempt !== bundleOptionsRequest || sheetMode !== "checkout") return;
+    bundleOptions = Array.isArray(response.data?.options) ? response.data.options : [];
+    bundleOptionsError = "";
+    selectedBundleParentId = String(bundleOptions[0]?.parentOrderId || "");
+  } catch (error) {
+    if (attempt !== bundleOptionsRequest || sheetMode !== "checkout") return;
+    console.warn("GO bundle options:", error?.code || error);
+    bundleOptions = [];
+    bundleOptionsError = "同梱できる注文を確認できませんでした。今回は通常配送として計算しています。";
+    selectedBundleParentId = "";
+  } finally {
+    if (timeoutId) window.clearTimeout(timeoutId);
+    if (attempt === bundleOptionsRequest && sheetMode === "checkout") {
+      bundleOptionsLoading = false;
+      paintBundleOptions();
+      paintTotal();
+      syncGoLiquidConfirm();
+    }
+  }
 }
 function reconcileCartStorage() {
   if (!campaign) return;
@@ -1615,10 +1712,16 @@ function openCheckout() {
     return;
   }
   checkoutPaymentMethod = "";
+  bundleOptions = [];
+  selectedBundleParentId = "";
+  bundleOptionsError = "";
+  bundleOptionsLoading = true;
   setSheetMode("checkout");
   title("購入内容の確認");
   renderForm(cachedCheckoutShipping());
   refreshCheckoutShipping();
+  paintBundleOptions();
+  loadGoBundleOptions();
 }
 
 window.addEventListener("mybias:addresses-changed", () => {
@@ -1636,6 +1739,7 @@ function renderForm(shipping) {
     <p id="go-checkout-recruitment-state" class="go-bank-status" role="status">募集状態：<strong>${esc(campaignStatus())}</strong></p>
     ${policyCard()}
     <p class="go-bank-muted" style="margin-top:8px">${esc(campaign?.title || "公式共同購入")} / 支払期限 ${esc(campaign?.paymentDeadlineHours || 24)}時間</p>
+    <div id="go-bundle-options">${bundleOptionsHtml()}</div>
     <section class="go-checkout-cart" aria-label="カートの内容">
       <div class="go-cart-list">${cartLinesHtml(false)}</div>
       ${bundleRequirementsHtml(bundleRequirements(checkoutLines()), true)}
@@ -1721,6 +1825,14 @@ function renderForm(shipping) {
   document.getElementById("go-payment-method").onchange = (event) => {
     checkoutPaymentMethod = event.target.value;
     updateCheckoutPaymentUI();
+    bundleOptionsLoading = true;
+    bundleOptions = [];
+    bundleOptionsError = "";
+    selectedBundleParentId = "";
+    paintBundleOptions();
+    paintTotal();
+    syncGoLiquidConfirm();
+    loadGoBundleOptions();
   };
   document.getElementById("go-paypay-copy-total").onclick = async () => {
     try {
@@ -1822,6 +1934,7 @@ function refreshCheckoutPaymentOptions() {
 function goFormReady() {
   try {
     if (!campaignAccepting()) return false;
+    if (bundleOptionsLoading) return false;
     if (!availableCheckoutPaymentMethods().some(([method]) => method === checkoutPaymentMethod)) return false;
     const name = document.getElementById("go-name")?.value.trim();
     const kana = document.getElementById("go-kana")?.value.trim();
@@ -1950,6 +2063,7 @@ async function submitOrder() {
     const response = await createOrder({
       campaignId: activeCampaignId,
       items: t.items,
+      bundleParentOrderId: t.bundle?.parentOrderId || null,
       paymentMethod: form.paymentMethod,
       paypayLink: form.paypayLink,
       paypaySenderName: form.paypaySenderName,
@@ -1980,6 +2094,10 @@ async function submitOrder() {
       status: "awaiting_payment",
       totalAmount: response.data.totalAmount,
       shippingFee: response.data.shippingFee,
+      isBundled: !!response.data.isBundled,
+      bundleParentOrderCode: response.data.bundleParentOrderCode || "",
+      bundleTotalQuantity: Number(response.data.bundleTotalQuantity) || t.itemCount,
+      bundledShippingDifference: Number(response.data.shippingFee) || 0,
       bankAccount: response.data.bankAccount,
       paymentMethod: form.paymentMethod,
       paypayLink: form.paypayLink,
@@ -2081,6 +2199,7 @@ function renderSubmitted(order) {
       ${order.paymentReportedAt ? `<p>PayPay送金情報を受け付けました。運営の入金確認をお待ちください。</p>
         ${order.paypayLink ? `<p>送金リンク：${esc(order.paypayLink)}</p>` : ""}
         ${order.paypaySenderName ? `<p>PayPay表示名 / 取引メモ：${esc(order.paypaySenderName)}</p>` : ""}` : ""}
+      ${order.isBundled ? `<p>同梱先の注文番号：#${esc(order.bundleParentOrderCode)}<br>合算枚数：${esc(order.bundleTotalQuantity)}枚<br>今回の差額送料：${yen(order.bundledShippingDifference)}</p>` : ""}
       ${paymentDetailsHtml(order)}
       <p class="go-bank-muted">※閉じたあとも「注文情報」から支払い案内を確認できます。</p>
     </div>
@@ -2528,6 +2647,7 @@ function buyerOrderListCardHtml(order) {
         </span>
         <span class="go-order-code">${esc(orderCode)}</span>
         <span class="go-order-items">${items || "購入内容を確認できません"}</span>
+        ${order.isBundled ? `<span class="go-bank-muted">同梱先 #${esc(order.bundleParentOrderCode || order.bundleParentOrderId || "")} · 差額送料 ${yen(order.shippingFee)}</span>` : ""}
         <span class="go-order-list-bottom"><strong>${yen(order.totalAmount)}</strong></span>
       </span>
       <span class="go-order-list-chevron" aria-hidden="true">›</span>
@@ -2700,6 +2820,7 @@ function buyerOrderDetailHtml(order, refundBank, orderMode, trackingOrder) {
       <div class="go-order-detail-top"><h3>${esc(campaign?.title || "公式 共同購入")}</h3><span class="go-bank-status ${orderStatusClass(order.status)}">${esc(orderStatusLabel(order))}</span></div>
       <p class="go-order-detail-code">${esc(orderCode)}</p>
       <ul class="go-order-member-lines">${items.map((item) => `<li>${esc(item.memberName || "メンバー")} × ${esc(item.qty)}</li>`).join("") || "<li>購入内容を確認できません</li>"}</ul>
+      ${order.isBundled ? `<p class="go-bank-muted">同梱先：#${esc(order.bundleParentOrderCode || order.bundleParentOrderId || "")} · 合算${esc(order.bundleTotalQuantity || order.totalQuantity || 0)}枚 · 差額送料 ${yen(order.shippingFee)}</p>` : ""}
       <div class="go-order-detail-total"><span>合計（税込・送料込）</span><strong>${yen(order.totalAmount)}</strong></div>
       <p class="go-order-detail-date">注文日：${esc(when(order.createdAt) || "—")}</p>
     </div>
@@ -2744,7 +2865,7 @@ function renderBuyerOrderList(orders, orderMode) {
       (sum, order) => sum + Math.max(0, Math.floor(Number(order.shippingFee) || 0)),
       0
     );
-    const bundleShipping = goShippingFeeForItemCount(itemCount);
+    const bundleShipping = calculateShippingFee(itemCount);
     const shippingDifference = bundleShipping - currentShipping;
     bundleBar.hidden = !canSelectBundle || !buyerBundleSelectionMode || selectedCount < 1;
     bundleBar.innerHTML = `<div class="go-order-bundle-bar-row">
