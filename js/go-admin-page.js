@@ -1207,9 +1207,27 @@ function openCampaignSchedule() {
     return;
   }
   const bundleRule = goRoundBundleRule(campaign);
+  const members = (Array.isArray(campaign.members) ? campaign.members : [])
+    .map((member) => ({
+      name: String(member.name || member.memberName || "").trim(),
+      kind: String(member.kind || member.type || member.category || member.option || "").trim(),
+      unitPrice: Math.max(0, Math.floor(Number(member.unitPrice) || 0))
+    }))
+    .filter((member) => member.name);
+  const campaignPrice = Math.max(0, Math.floor(Number(campaign.unitPrice) || members[0]?.unitPrice || 0));
+  const memberPriceRows = members.map((member, index) => {
+    const label = member.kind ? `${member.name} / ${member.kind}` : member.name;
+    return `<label class="campaign-schedule-field">${esc(label)}（円）<input class="field" id="campaign-member-price-${index}" type="number" min="1" step="1" value="${member.unitPrice}" data-price-base="${member.unitPrice}"></label>`;
+  }).join("");
   openSheet(`<div class="sheet-heading"><strong id="sheet-title">募集期間設定</strong></div>
     <p class="sheet-copy">${esc(campaignTitle(campaignId))}</p>
     ${campaignSupportsOrderActions(campaignId) ? `<button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-copy-campaign-link="${esc(campaignId)}">募集リンクをコピー</button>` : ""}
+    <section class="campaign-bundle-settings" aria-label="商品価格">
+      <h3>商品価格</h3>
+      <label class="campaign-schedule-field">共通価格（円）<input class="field" id="campaign-common-price" type="number" min="1" step="1" value="${campaignPrice}"></label>
+      ${memberPriceRows || '<p class="muted">メンバー商品が登録されていません。</p>'}
+      <p class="muted">金額変更は新規申込とカートに反映します。すでに確定済みの注文金額は変更しません。</p>
+    </section>
     <label class="campaign-schedule-field">受付開始（日本時間）<input class="field" id="campaign-start-at" type="datetime-local" value="${esc(toJstDateTimeLocal(campaign.startAt))}"></label>
     <label class="campaign-schedule-field">受付終了（日本時間）<input class="field" id="campaign-end-at" type="datetime-local" value="${esc(toJstDateTimeLocal(campaign.endAt))}"></label>
     <section class="campaign-bundle-settings" aria-label="3枠目以降の自動抱き合わせ">
@@ -1233,6 +1251,42 @@ async function saveCampaignSchedule(campaignId, button) {
     showToast("開始・終了日時を確認してください（終了は開始より後に設定してください）");
     return;
   }
+  const commonPriceValue = $("#campaign-common-price")?.value ?? "";
+  const commonPrice = commonPriceValue === ""
+    ? null
+    : Math.floor(Number(commonPriceValue));
+  if (commonPrice !== null && (!Number.isFinite(commonPrice) || commonPrice < 1)) {
+    showToast("商品価格は1円以上の整数で入力してください");
+    return;
+  }
+  const campaign = state.campaignRecords.get(campaignId);
+  const members = (Array.isArray(campaign?.members) ? campaign.members : [])
+    .map((member) => ({
+      ...member,
+      name: String(member.name || member.memberName || "").trim(),
+      memberName: String(member.memberName || member.name || "").trim()
+    }))
+    .filter((member) => member.name);
+  const originalCommonPrice = Math.max(0, Math.floor(Number(campaign?.unitPrice) || 0));
+  const commonPriceChanged = commonPrice !== null && commonPrice !== originalCommonPrice;
+  const memberPriceUpdates = members.map((member, index) => {
+    const input = $("#campaign-member-price-" + index);
+    const value = input?.value ?? "";
+    const originalMemberPrice = Math.max(0, Math.floor(Number(member.unitPrice) || 0));
+    const memberPriceChanged = input
+      ? Number(input.dataset.priceBase) !== Math.floor(Number(value))
+      : false;
+    const unitPrice = commonPriceChanged && !memberPriceChanged
+      ? commonPrice
+      : value === ""
+        ? (commonPrice ?? originalMemberPrice)
+        : Math.floor(Number(value));
+    return { ...member, unitPrice };
+  });
+  if (memberPriceUpdates.some((member) => !Number.isFinite(member.unitPrice) || member.unitPrice < 1)) {
+    showToast("メンバー価格は1円以上の整数で入力してください");
+    return;
+  }
   const splitMemberNames = (id) => [...new Set(($("#" + id)?.value || "")
     .split(/[\n,、，]/)
     .map((name) => name.trim())
@@ -1253,6 +1307,8 @@ async function saveCampaignSchedule(campaignId, button) {
       startAt: startAt ? Timestamp.fromDate(startAt) : null,
       endAt: endAt ? Timestamp.fromDate(endAt) : null,
       roundBundleRule,
+      ...(commonPrice !== null ? { unitPrice: commonPrice } : {}),
+      ...(memberPriceUpdates.length ? { members: memberPriceUpdates } : {}),
       updatedAt: serverTimestamp()
     };
     await updateDoc(doc(db, "goCampaigns", campaignId), patch);
@@ -1260,7 +1316,9 @@ async function saveCampaignSchedule(campaignId, button) {
       ...state.campaignRecords.get(campaignId),
       startAt: patch.startAt,
       endAt: patch.endAt,
-      roundBundleRule
+      roundBundleRule,
+      ...(commonPrice !== null ? { unitPrice: commonPrice } : {}),
+      ...(memberPriceUpdates.length ? { members: memberPriceUpdates } : {})
     });
     closeSheet();
     render();
