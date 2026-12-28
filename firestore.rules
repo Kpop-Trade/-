@@ -3044,7 +3044,8 @@ service cloud.firestore {
       function goOrderKeysOk(data) {
         return data.keys().hasOnly([
             'orderCode', 'uid', 'campaignId', 'productTitle', 'productImageUrl', 'productImageUrls',
-            'items', 'totalAmount', 'shippingFee',
+            'items', 'totalAmount', 'shippingFee', 'totalQuantity',
+            'shippingFeePaid', 'shippingFeeCharged',
             'transferName', 'contact', 'xHandle', 'agreedTerms', 'agreedCancellationPolicy', 'agreedAt',
             'status', 'paymentDeadline', 'paymentMethod', 'paymentReportedAt',
             'createdAt', 'updatedAt', 'transferReportedAt', 'transferDate', 'transferMemo',
@@ -3053,7 +3054,8 @@ service cloud.firestore {
             'receiptEmailError', 'receiptEmailSendingAt', 'shippingLabelCreatedAt',
             'shippingLabelMemo', 'trackingNumber', 'shippedAt', 'shipmentGroupId',
             'shipmentGroupManual', 'shipmentAddressOrderId',
-            'bundleRequest',
+            'isBundled', 'bundledWithOrderId', 'bundleParentOrderId', 'bundleParentOrderCode',
+            'bundleTotalQuantity', 'bundleGroupId', 'bundleRequest', 'clickpostExported',
             'csvExportedAt', 'csvExportBatchId', 'shippingEmailSentAt',
             'shippingEmailTo', 'shippingEmailError', 'shippingEmailSendingAt'
           ])
@@ -3080,6 +3082,43 @@ service cloud.firestore {
           && (!data.keys().hasAny(['productImageUrls']) || (
             data.productImageUrls is list && data.productImageUrls.size() <= 10
           ))
+          && (!data.keys().hasAny(['totalQuantity']) || (
+            data.totalQuantity is number && data.totalQuantity >= 0 && data.totalQuantity <= 10000
+          ))
+          && (!data.keys().hasAny(['shippingFeePaid']) || (
+            data.shippingFeePaid is number && data.shippingFeePaid >= 0 && data.shippingFeePaid <= 100000
+          ))
+          && (!data.keys().hasAny(['shippingFeeCharged']) || (
+            data.shippingFeeCharged is number && data.shippingFeeCharged >= 0 && data.shippingFeeCharged <= 100000
+          ))
+          && (!data.keys().hasAny(['isBundled']) || data.isBundled is bool)
+          && (!data.keys().hasAny(['bundledWithOrderId']) || data.bundledWithOrderId == null || (
+            data.bundledWithOrderId is string
+            && data.bundledWithOrderId.size() > 0
+            && data.bundledWithOrderId.size() <= 128
+            && !data.bundledWithOrderId.matches('.*[/].*')
+          ))
+          && (!data.keys().hasAny(['bundleParentOrderId']) || data.bundleParentOrderId == null || (
+            data.bundleParentOrderId is string
+            && data.bundleParentOrderId.size() > 0
+            && data.bundleParentOrderId.size() <= 128
+            && !data.bundleParentOrderId.matches('.*[/].*')
+          ))
+          && (!data.keys().hasAny(['bundleParentOrderCode']) || data.bundleParentOrderCode == null || (
+            data.bundleParentOrderCode is string && data.bundleParentOrderCode.size() <= 40
+          ))
+          && (!data.keys().hasAny(['bundleTotalQuantity']) || (
+            data.bundleTotalQuantity is number
+            && data.bundleTotalQuantity >= 0
+            && data.bundleTotalQuantity <= 10000
+          ))
+          && (!data.keys().hasAny(['bundleGroupId']) || (
+            data.bundleGroupId is string
+            && data.bundleGroupId.size() > 0
+            && data.bundleGroupId.size() <= 500
+            && !data.bundleGroupId.matches('.*[/].*')
+          ))
+          && (!data.keys().hasAny(['clickpostExported']) || data.clickpostExported is bool)
           && (!data.keys().hasAny(['paymentMethod']) || data.paymentMethod in ['bank_transfer', 'paypay'])
           && (!data.keys().hasAny(['paymentReportedAt']) || data.paymentReportedAt is timestamp)
           && (!data.keys().hasAny(['paypayLink']) || (
@@ -3139,7 +3178,8 @@ service cloud.firestore {
           && (!data.keys().hasAny(['bundleRequest']) || (
             data.bundleRequest is map
             && data.bundleRequest.keys().hasOnly([
-              'groupKey', 'orderIds', 'status', 'requestedAt', 'requestedBy'
+              'groupKey', 'orderIds', 'status', 'requestedAt', 'requestedBy',
+              'itemCount', 'shippingFee', 'previousShippingFee', 'shippingDifference'
             ])
             && data.bundleRequest.groupKey is string
             && data.bundleRequest.groupKey.size() > 0
@@ -3151,6 +3191,26 @@ service cloud.firestore {
             && data.bundleRequest.status in ['pending', 'approved', 'rejected']
             && data.bundleRequest.requestedAt is timestamp
             && data.bundleRequest.requestedBy is string
+            && (!data.bundleRequest.keys().hasAny(['itemCount']) || (
+              data.bundleRequest.itemCount is number
+              && data.bundleRequest.itemCount >= 0
+              && data.bundleRequest.itemCount <= 10000
+            ))
+            && (!data.bundleRequest.keys().hasAny(['shippingFee']) || (
+              data.bundleRequest.shippingFee is number
+              && data.bundleRequest.shippingFee >= 0
+              && data.bundleRequest.shippingFee <= 100000
+            ))
+            && (!data.bundleRequest.keys().hasAny(['previousShippingFee']) || (
+              data.bundleRequest.previousShippingFee is number
+              && data.bundleRequest.previousShippingFee >= 0
+              && data.bundleRequest.previousShippingFee <= 100000
+            ))
+            && (!data.bundleRequest.keys().hasAny(['shippingDifference']) || (
+              data.bundleRequest.shippingDifference is number
+              && data.bundleRequest.shippingDifference >= -100000
+              && data.bundleRequest.shippingDifference <= 100000
+            ))
           ))
           && (!data.keys().hasAny(['shippingLabelCreatedAt']) || (
             data.shippingLabelCreatedAt is timestamp

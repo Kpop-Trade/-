@@ -10,6 +10,8 @@ import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHist
 import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded, sameShipmentBuyer } from "./go-shipment-groups.mjs?v=20261221-shipment-exclusions1";
 import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-management";
 import { DEFAULT_GO_ROUND_BUNDLE_RULE, goRoundBundleRule } from "./go-round-bundle.mjs?v=20261223-round-bundle";
+import { crossCampaignBundleLabel, ordersForCampaignView } from "./go-campaign-order-list.mjs?v=20261229-go-purchase";
+import { buildCampaignPurchaseSummaries, formatPurchaseListText } from "./go-purchase-summary.mjs?v=20261229-go-purchase";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBB1_QTcXpF0Ap72tDaf5_CCUtNBwSlXCs",
@@ -68,6 +70,7 @@ const initialTab = {
   dashboard: ["overview", "orders"],
   orders: ["go", "orders"],
   shipping: ["go", "shipping"],
+  purchase: ["go", "purchase"],
   history: ["go", "history"],
   "payment-settings": ["go", "payment-settings"]
 }[requestedTab] || ["overview", "orders"];
@@ -77,6 +80,7 @@ const db = getPersistentFirestore(app);
 const functions = getFunctions(app, "asia-northeast1");
 const state = {
   orders: [], shipping: new Map(), batches: [], emailLogs: [], adminNotifications: [], campaignRecords: new Map(),
+  campaignPurchases: new Map(),
   users: [], usersLoaded: false, reports: [], campaignId: "", statusFilter: "all", search: "", selectedGroups: new Set(),
   paymentSettings: { ...DEFAULT_PAYMENT_SETTINGS }, paymentSettingsLoaded: false, paymentSettingsInitializedFromLegacy: false,
   mainTab: initialTab[0], goSub: initialTab[1], shipFilter: "ready", userFilter: "all", userSearch: "",
@@ -197,6 +201,15 @@ async function loadData() {
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
   state.reports = reportsSnap.docs.map((entry) => ({ id: entry.id, ...entry.data() }));
   state.campaignRecords = new Map(campaignSnap.docs.map((entry) => [entry.id, entry.data()]));
+  state.campaignPurchases = new Map();
+  const purchaseCampaignIds = [...new Set([
+    ...state.campaignRecords.keys(),
+    ...state.orders.map((order) => String(order.campaignId || ""))
+  ].filter(Boolean))];
+  await Promise.all(purchaseCampaignIds.map(async (campaignId) => {
+    const purchaseSnap = await getDoc(doc(db, "goCampaigns", campaignId, "private", "purchase"));
+    if (purchaseSnap.exists()) state.campaignPurchases.set(campaignId, purchaseSnap.data());
+  }));
   if (paymentSettingsSnap.exists()) {
     state.paymentSettings = { ...DEFAULT_PAYMENT_SETTINGS, ...paymentSettingsSnap.data() };
     state.paymentSettingsLoaded = true;
@@ -665,11 +678,18 @@ function orderCard(order, shipmentGroup) {
   const distinctContact = contact && contact.toLowerCase() !== buyerEmail.toLowerCase() ? contact : "";
   const canConfirmPayment = campaignSupportsOrderActions(order.campaignId)
     && ["pending", "reported", "awaiting_payment"].includes(order.status);
+  const crossBundleLabel = state.campaignId && shipmentGroup
+    ? crossCampaignBundleLabel(shipmentGroup.orders, state.campaignId, campaignTitle)
+    : "";
+  const bundleAddress = crossBundleLabel
+    ? shipmentAddressText((shipmentGroup.addressOrder || order).id)
+    : "";
   return `<article class="order-row" id="go-order-${esc(order.id)}">
     <button class="order-card-open" type="button" data-order-detail="${esc(order.id)}" aria-label="${esc(order.orderCode || order.id)} の注文詳細を開く">
       <span class="order-summary"><strong class="order-code">${esc(order.orderCode || order.id)}</strong><span class="badge">${esc(orderStatusLabel(order))}</span></span>
       <span class="item-list">${(order.items || []).map((item) => `${esc(item.memberName)} × ${esc(item.qty)}`).join("、") || "明細なし"}</span>
       ${!state.campaignId ? `<span class="order-campaign-meta">${campaignThumbnail(order.campaignId, "order-campaign-thumb")}<span>${esc(campaignTitle(order.campaignId))}</span></span>` : ""}
+      ${crossBundleLabel ? `<span class="order-cross-bundle"><span class="badge warning">${esc(crossBundleLabel)}</span><span class="order-info">発送先 ${esc(bundleAddress)}</span></span>` : ""}
       <span class="order-info">${order.paymentMethod === "paypay" ? "PayPay" : "銀行振込"} / ${esc(order.transferName || "—")} / 氏名 ${esc(ship.name || "—")} / ${esc(buyerEmail || "メール未登録")}<br>${money(order.totalAmount)}${distinctContact ? ` ・ 連絡先 ${esc(distinctContact)}` : ""}</span>
       ${order.trackingNumber ? `<span class="order-info">追跡番号 ${esc(order.trackingNumber)}</span>` : ""}
     </button>
@@ -710,14 +730,30 @@ function renderOrders() {
     totalQuantity: (order.items || []).reduce((sum, item) => sum + (Number(item.qty) || 0), 0),
     items: new Map(), hasUnpaid: false, hasAddressChanges: false
   }));
+  const shipmentGroupByOrderId = new Map(allShipmentGroups().flatMap((group) => group.orders.map((order) => [order.id, group])));
   const groups = [...allGroups(), ...excludedOrders]
-    .filter((group) => group.orders.some((order) => statusFilter(order) && orderMatches(order, search)))
+    .map((group) => {
+      const displayOrders = ordersForCampaignView(group.orders, state.campaignId);
+      const displayItems = displayOrders.reduce((totals, order) => {
+        for (const item of order.items || []) {
+          const name = String(item.memberName || "");
+          totals.set(name, (totals.get(name) || 0) + (Number(item.qty) || 0));
+        }
+        return totals;
+      }, new Map());
+      return {
+        ...group,
+        displayOrders,
+        displayItems,
+        displayAmount: displayOrders.reduce((total, order) => total + (Number(order.totalAmount) || 0), 0)
+      };
+    })
+    .filter((group) => group.displayOrders.some((order) => statusFilter(order) && orderMatches(order, search)))
     .sort((a, b) => {
-      const priority = (group) => group.orders.some((order) => order.status === "reported" || hasPendingPayPayReport(order)) ? 0
-        : group.orders.some((order) => order.status === "pending") ? 1 : 2;
+      const priority = (group) => group.displayOrders.some((order) => order.status === "reported" || hasPendingPayPayReport(order)) ? 0
+        : group.displayOrders.some((order) => order.status === "pending") ? 1 : 2;
       return priority(a) - priority(b);
     });
-  const groupByOrderId = new Map(groups.flatMap((group) => group.orders.map((order) => [order.id, group])));
   $("#orders").innerHTML = `
     ${campaignSummaryBar()}
     ${hasRecruitment ? "" : `<section class="empty campaign-create-empty">
@@ -730,13 +766,13 @@ function renderOrders() {
     </div>
     <div class="filters"><input class="field" id="order-search" placeholder="注文番号・氏名・メール・振込名義で検索" value="${esc(state.search)}"></div>
     <div class="orders-list">${groups.map((group) => `<article class="group-card">
-      <div class="group-head"><strong>${group.isManual ? "手動同梱グループ" : "同梱発送グループ"}</strong><span class="badge">${group.orders.length}件 ・ ${money(group.totalAmount)}</span></div>
+      <div class="group-head"><strong>${group.isManual ? "手動同梱グループ" : "同梱発送グループ"}</strong><span class="badge">${group.displayOrders.length}件 ・ ${money(group.displayAmount)}</span></div>
       ${group.hasUnpaid ? `<p class="warning-box">未入金・確認中の注文を含みます。同梱発送は保留中です。</p>` : ""}
       ${group.hasAddressChanges ? `<p class="warning-box">住所変更あり。採用する届け先を確認してください。</p>` : ""}
-      <p class="item-list">${[...group.items].map(([name, qty]) => `${esc(name)} × ${qty}`).join("、")}</p>
-      ${group.orders.slice().reverse()
+      <p class="item-list">${[...group.displayItems].map(([name, qty]) => `${esc(name)} × ${qty}`).join("、")}</p>
+      ${group.displayOrders.slice().reverse()
         .sort((a, b) => Number(b.status === "reported" || hasPendingPayPayReport(b)) - Number(a.status === "reported" || hasPendingPayPayReport(a)))
-        .map((order) => orderCard(order, groupByOrderId.get(order.id))).join("")}
+        .map((order) => orderCard(order, shipmentGroupByOrderId.get(order.id) || group)).join("")}
     </article>`).join("") || `<div class="empty">該当する注文はありません。</div>`}</div>`;
 }
 
@@ -1912,6 +1948,84 @@ function renderOther() {
     </button>`).join("")}</div>`;
 }
 
+function purchaseSummaries() {
+  const campaignIds = selectableCampaigns();
+  return buildCampaignPurchaseSummaries(state.orders, campaignIds)
+    .filter((summary) => summary.total > 0 || state.campaignPurchases.get(summary.campaignId)?.ordered === true)
+    .sort((left, right) => {
+      const leftOrdered = state.campaignPurchases.get(left.campaignId)?.ordered === true ? 1 : 0;
+      const rightOrdered = state.campaignPurchases.get(right.campaignId)?.ordered === true ? 1 : 0;
+      return leftOrdered - rightOrdered || campaignTitle(left.campaignId).localeCompare(campaignTitle(right.campaignId), "ja");
+    });
+}
+
+function renderPurchase() {
+  const host = $("#purchase");
+  if (!host) return;
+  const summaries = purchaseSummaries();
+  host.innerHTML = `
+    <div><h1>購入・発注集計</h1><p class="subtle">キャンセル・期限切・返金の注文を除き、企画ごとにショップへ買う枚数を集計します。</p></div>
+    <div class="purchase-list">${summaries.map((summary) => {
+      const ordered = state.campaignPurchases.get(summary.campaignId)?.ordered === true;
+      return `<article class="card purchase-card ${ordered ? "is-ordered" : ""}">
+        <div class="section-title">
+          <h2>${esc(campaignTitle(summary.campaignId))}</h2>
+          <span class="badge ${ordered ? "success" : "warning"}">${ordered ? "発注済み" : "未発注"}</span>
+        </div>
+        <p class="purchase-total"><span>合計</span><strong>${summary.total}枚</strong></p>
+        <p class="muted">入金済 ${summary.paid}枚 / 入金待 ${summary.unpaid}枚 ・ 有効注文 ${summary.orderCount}件</p>
+        <ul class="purchase-members">${summary.members.map((member) => `<li>
+          <strong>${esc(member.label)}</strong>
+          <span>${member.total}枚</span>
+          <small>入金済 ${member.paid}枚 / 入金待 ${member.unpaid}枚</small>
+        </li>`).join("") || `<li class="muted">購入対象の明細はありません。</li>`}</ul>
+        <div class="purchase-actions">
+          <button class="button ${ordered ? "button-outline" : ""}" type="button" data-purchase-toggle="${esc(summary.campaignId)}">${ordered ? "未発注に戻す" : "買い付け・発注済みにする"}</button>
+          <button class="button button-outline" type="button" data-purchase-copy="${esc(summary.campaignId)}">リストをコピー</button>
+        </div>
+      </article>`;
+    }).join("") || `<div class="empty">発注対象の注文はありません。</div>`}</div>`;
+}
+
+async function toggleCampaignPurchase(campaignId, button) {
+  if (!campaignId || button?.disabled) return;
+  const nextOrdered = state.campaignPurchases.get(campaignId)?.ordered !== true;
+  if (button) button.disabled = true;
+  try {
+    await setDoc(doc(db, "goCampaigns", campaignId, "private", "purchase"), {
+      ordered: nextOrdered,
+      orderedAt: nextOrdered ? serverTimestamp() : null,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+    state.campaignPurchases.set(campaignId, {
+      ...(state.campaignPurchases.get(campaignId) || {}),
+      ordered: nextOrdered
+    });
+    renderPurchase();
+    showToast(nextOrdered ? "発注済みにしました" : "未発注に戻しました");
+  } catch (error) {
+    console.error("GO purchase status update failed", { campaignId, error });
+    showToast(`発注状態を保存できませんでした: ${error.message || "不明なエラー"}`);
+    if (button) button.disabled = false;
+  }
+}
+
+async function copyCampaignPurchaseList(campaignId) {
+  const summary = purchaseSummaries().find((entry) => entry.campaignId === campaignId)
+    || buildCampaignPurchaseSummaries(state.orders, [campaignId])[0];
+  if (!summary) {
+    showToast("コピーできる発注リストがありません");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(formatPurchaseListText(summary, campaignTitle(campaignId)));
+    showToast("発注リストをコピーしました");
+  } catch (error) {
+    console.error("GO purchase list copy failed", error);
+    showToast("発注リストをコピーできませんでした");
+  }
+}
+
 function render() {
   clearAccessLoading();
   const content = adminContentEl();
@@ -1925,6 +2039,7 @@ function render() {
   renderDashboard();
   renderOrders();
   renderShipping();
+  renderPurchase();
   renderHistory();
   renderPaymentSettings();
   renderUsers();
@@ -1948,7 +2063,7 @@ function setMainTab(tab) {
 }
 
 function setGoSub(tab) {
-  if (!["orders", "shipping", "history", "payment-settings"].includes(tab)) return;
+  if (!["orders", "shipping", "purchase", "history", "payment-settings"].includes(tab)) return;
   if (state.goSub !== tab) $(".main-scroll").scrollTop = 0;
   state.goSub = tab;
   render();
@@ -2202,6 +2317,10 @@ document.addEventListener("click", (event) => {
   if (paymentConfirm) { updateOrderStatus(paymentConfirm.dataset.confirmPayment, "confirmed", paymentConfirm); return; }
   const receipt = event.target.closest("[data-receipt]");
   if (receipt) { sendEmail("receipt", receipt.dataset.receipt); return; }
+  const purchaseToggle = event.target.closest("[data-purchase-toggle]");
+  if (purchaseToggle) { toggleCampaignPurchase(purchaseToggle.dataset.purchaseToggle, purchaseToggle); return; }
+  const purchaseCopy = event.target.closest("[data-purchase-copy]");
+  if (purchaseCopy) { copyCampaignPurchaseList(purchaseCopy.dataset.purchaseCopy); return; }
   const shipping = event.target.closest("[data-shipping-email]");
   if (shipping) sendEmail("shipping", shipping.dataset.shippingEmail);
   const notification = event.target.closest("[data-notification-read]");
