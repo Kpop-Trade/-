@@ -5,6 +5,19 @@ function normalizeGoMemberName(value) {
     .replace(/ウォニ/g, "ウォンヒ");
 }
 
+function goRoundBundleRuleParts(campaign) {
+  const saved = campaign?.roundBundleRule;
+  return {
+    enabled: saved?.enabled !== false,
+    targetNames: new Set((Array.isArray(saved?.targetMembers)
+      ? saved.targetMembers.map(String).filter(Boolean)
+      : ["ウォンヒ", "イロハ"]).map(normalizeGoMemberName)),
+    partnerNames: new Set((Array.isArray(saved?.partnerMembers)
+      ? saved.partnerMembers.map(String).filter(Boolean)
+      : ["ユナ", "ミンジュ"]).map(normalizeGoMemberName))
+  };
+}
+
 function goRoundBundleViolations(campaign, members, counts, items) {
   const saved = campaign?.roundBundleRule;
   if (saved?.enabled === false) return [];
@@ -31,4 +44,19 @@ function goRoundBundleViolations(campaign, members, counts, items) {
     }));
 }
 
-module.exports = { goRoundBundleViolations };
+function goRoundBundleExemptMemberIds(campaign, members, counts, items) {
+  const rule = goRoundBundleRuleParts(campaign);
+  if (!rule.enabled) return new Set();
+  const selectedIds = new Set((items || []).map((item) => String(item?.memberId || "")));
+  const needsPartner = (members || []).some((member) =>
+    rule.targetNames.has(normalizeGoMemberName(member.name || member.memberName))
+    && (Number(counts?.[member.id]) || 0) >= 2
+    && selectedIds.has(String(member.id)));
+  if (!needsPartner) return new Set();
+  return new Set((members || [])
+    .filter((member) => rule.partnerNames.has(normalizeGoMemberName(member.name || member.memberName))
+      && selectedIds.has(String(member.id)))
+    .map((member) => String(member.id)));
+}
+
+module.exports = { goRoundBundleViolations, goRoundBundleExemptMemberIds };

@@ -8,7 +8,7 @@ import { decodeClickPostCsvBytes, matchClickPostTrackingRows, parseClickPostHist
 import { buildShipmentGroups, clickPostGroupContents, isShipmentExcluded } from "./go-shipment-groups.mjs?v=20261220-manual-shipment-groups";
 import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go-campaign-schedule.mjs?v=20261220-campaign-members";
 import { isCampaignMemberSelected } from "./go-campaign-members.mjs?v=20261220-campaign-members";
-import { goRoundBundleRequirements, goRoundBundleRule } from "./go-round-bundle.mjs?v=20261223-round-bundle";
+import { goRoundBundleExemptMemberIds, goRoundBundleRequirements, goRoundBundleRule } from "./go-round-bundle.mjs?v=20261229-bundle-stock";
 import { calculateBundleShippingFee, calculateShippingFee } from "./go-shipping-fee.mjs?v=20261223-bundle-shipping";
 
 const CAMPAIGN_ID = "official";
@@ -408,8 +408,8 @@ function bundleRequirementForMember(member) {
 function bundleRequirementText(requirement) {
   const partners = requirement?.partnerNames || [];
   return partners.length
-    ? `※3枠目以降のため、${partners.join(" または ")} の抱き合わせ（同時購入）が必要です`
-    : "※3枠目以降のため、管理者が設定したメンバーとの抱き合わせ（同時購入）が必要です";
+    ? `※3枠目以降のため、${partners.join(" または ")} の抱き合わせ（同時購入）が必要です。抱き合わせ側の在庫数は減りません`
+    : "※3枠目以降のため、管理者が設定したメンバーとの抱き合わせ（同時購入）が必要です。抱き合わせ側の在庫数は減りません";
 }
 function bundleRequirementsHtml(requirements, missing = false) {
   if (!requirements.length) return "";
@@ -425,7 +425,13 @@ function memberAvailable(memberId) {
   if (roundInventoryLoading) return false;
   if (!hasRoundInventory() || roundInventoryError) return campaignAccepting();
   const state = roundState();
-  return (Number(state.counts[String(memberId)]) || 0) < state.round;
+  const id = String(memberId);
+  if ((Number(state.counts[id]) || 0) < state.round) return true;
+  const items = cartLines();
+  const projected = items.some((line) => String(line.memberId) === id)
+    ? items
+    : [...items, { memberId: id }];
+  return goRoundBundleExemptMemberIds(campaign, offeredMembers(), state.counts, projected).has(id);
 }
 function lineName(member) {
   const name = member?.name || member?.memberName || "";
@@ -4025,7 +4031,7 @@ async function openAdmin() {
       <textarea id="go-admin-round-bundle-targets" rows="2">${esc(bundleRule.targetMembers.join("\n"))}</textarea>
       <label class="go-bank-label" for="go-admin-round-bundle-partners">抱き合わせ先（いずれか1名以上）</label>
       <textarea id="go-admin-round-bundle-partners" rows="2">${esc(bundleRule.partnerMembers.join("\n"))}</textarea>
-      <p class="go-bank-muted">購入済み数が2枠以上の対象メンバーを申し込むと、指定した抱き合わせ先のうち1名以上が同じ注文に必要です。設定がない既存募集もこの初期ルールが適用されます。</p>
+      <p class="go-bank-muted">購入済み数が2枠以上の対象メンバーを申し込むと、指定した抱き合わせ先のうち1名以上が同じ注文に必要です。抱き合わせで購入された側は在庫数から減りません。設定がない既存募集もこの初期ルールが適用されます。</p>
     </section>
     <button type="button" class="go-bank-submit" id="go-admin-save">募集を保存</button>
     <p id="go-admin-msg" class="go-bank-error"></p>
