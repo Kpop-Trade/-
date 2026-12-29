@@ -1,7 +1,7 @@
 import { getApps, getApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import {
-  collection, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, updateDoc, writeBatch, addDoc
+  collection, deleteField, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, updateDoc, writeBatch, addDoc
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { getPersistentFirestore } from "./firestore-db.js";
@@ -12,6 +12,7 @@ import { fromJstDateTimeLocal, goCampaignStatus, toJstDateTimeLocal } from "./go
 import { DEFAULT_GO_ROUND_BUNDLE_RULE, goRoundBundleRule } from "./go-round-bundle.mjs?v=20261223-round-bundle";
 import { crossCampaignBundleLabel, ordersForCampaignView } from "./go-campaign-order-list.mjs?v=20261229-go-purchase";
 import { buildCampaignPurchaseSummaries, formatPurchaseListText } from "./go-purchase-summary.mjs?v=20261229-go-purchase";
+import { GO_CAMPAIGN_PHOTO_MAX, campaignPhotoEntries, campaignPhotoWrite } from "./go-campaign-photos.mjs?v=20261229-campaign-photos";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBB1_QTcXpF0Ap72tDaf5_CCUtNBwSlXCs",
@@ -85,6 +86,7 @@ const state = {
   paymentSettings: { ...DEFAULT_PAYMENT_SETTINGS }, paymentSettingsLoaded: false, paymentSettingsInitializedFromLegacy: false,
   mainTab: initialTab[0], goSub: initialTab[1], shipFilter: "ready", userFilter: "all", userSearch: "",
   trackingPreview: null, exportingCsv: false, manualShipmentDraft: null, campaignImages: [], campaignImageUploading: false,
+  campaignPhotoEdit: null,
   deepLinkOrderId: pageParams.get("orderId") || ""
 };
 if (pageParams.get("filter") === "review") state.statusFilter = "review";
@@ -1142,6 +1144,7 @@ function closeSheet() {
     return;
   }
   state.manualShipmentDraft = null;
+  state.campaignPhotoEdit = null;
   clearCampaignImages();
   $("#sheet-backdrop").hidden = true;
 }
@@ -1168,6 +1171,7 @@ function openCampaignMenu() {
   const orderCount = state.orders.filter((order) => order.campaignId === state.campaignId).length;
   openSheet(`<div class="sheet-heading"><strong id="sheet-title">${esc(campaignTitle(state.campaignId))}</strong></div>
     ${campaignSupportsOrderActions(state.campaignId) ? `<button class="campaign-action-row" type="button" data-copy-campaign-link="${esc(state.campaignId)}">募集リンクをコピー</button>` : ""}
+    <button class="campaign-action-row" type="button" data-campaign-action="photos">写真を変更</button>
     <button class="campaign-action-row" type="button" data-campaign-action="schedule">募集期間設定</button>
     <button class="campaign-action-row" type="button" data-campaign-action="close">途中で締め切る</button>
     <button class="campaign-action-row" type="button" data-campaign-action="bulk-status">一括ステータス更新</button>
@@ -1232,6 +1236,176 @@ async function deleteCampaignWithConfirmations() {
   } catch (error) {
     console.error("GO campaign logical delete failed", { campaignId, error });
     showToast(`募集を削除できませんでした: ${error.message || "不明なエラー"}`);
+  }
+}
+
+function openCampaignPhotos() {
+  const campaignId = state.campaignId;
+  const campaign = state.campaignRecords.get(campaignId);
+  if (!campaignId || !campaign || campaign.deleted === true || campaign.deletedAt) {
+    showToast("募集情報を読み込めませんでした");
+    return;
+  }
+  state.campaignPhotoEdit = {
+    campaignId,
+    photos: campaignPhotoEntries(campaign, campaignId),
+    replaceIndex: -1
+  };
+  renderCampaignPhotoEditor();
+}
+
+function renderCampaignPhotoEditor() {
+  const edit = state.campaignPhotoEdit;
+  if (!edit) return;
+  const busy = state.campaignImageUploading;
+  openSheet(`<div class="sheet-heading"><strong id="sheet-title">写真を変更</strong></div>
+    <p class="sheet-copy">${esc(campaignTitle(edit.campaignId))}の写真です。募集開始後も追加・差し替え・削除できます。1枚目が一覧のメイン画像です。</p>
+    <div class="campaign-image-grid" id="campaign-photo-editor-grid">${edit.photos.map((photo, index) => `<figure class="campaign-image-preview">
+      <img src="${esc(photo.url)}" alt="${esc(campaignTitle(edit.campaignId))}の写真 ${index + 1}">
+      ${index === 0 ? `<figcaption class="muted">メイン</figcaption>` : `<button class="button button-outline button-sm" type="button" data-campaign-photo-main="${index}" ${busy ? "disabled" : ""}>メインにする</button>`}
+      <button class="button button-outline button-sm" type="button" data-campaign-photo-replace="${index}" ${busy ? "disabled" : ""}>差し替え</button>
+      <button class="button button-outline button-sm" type="button" data-campaign-photo-delete="${index}" ${busy ? "disabled" : ""}>削除</button>
+    </figure>`).join("") || `<p class="muted">まだ写真はありません。</p>`}</div>
+    <label class="campaign-schedule-field">写真を追加（複数選択可）
+      <input class="field" id="campaign-photo-add-files" type="file" accept="image/*" multiple ${busy || edit.photos.length >= GO_CAMPAIGN_PHOTO_MAX ? "disabled" : ""}>
+    </label>
+    <input id="campaign-photo-replace-file" type="file" accept="image/*" hidden>
+    <p class="muted" id="campaign-photo-status" role="status" aria-live="polite">${busy ? "写真を保存しています…" : `最大${GO_CAMPAIGN_PHOTO_MAX}枚。選択した写真はすぐに保存されます。`}</p>
+    <button class="button button-outline" style="width:100%;margin-top:8px" type="button" data-close-sheet>閉じる</button>`);
+}
+
+async function persistCampaignPhotos(nextPhotos) {
+  const edit = state.campaignPhotoEdit;
+  if (!edit) return;
+  const payload = campaignPhotoWrite(edit.campaignId, nextPhotos);
+  const patch = {
+    imageUrls: payload.imageUrls,
+    coverImageUrl: payload.coverImageUrl,
+    updatedAt: serverTimestamp(),
+    imagePaths: payload.imagePaths ? payload.imagePaths : deleteField()
+  };
+  await updateDoc(doc(db, "goCampaigns", edit.campaignId), patch);
+  const campaign = state.campaignRecords.get(edit.campaignId) || {};
+  const nextCampaign = {
+    ...campaign,
+    imageUrls: payload.imageUrls,
+    coverImageUrl: payload.coverImageUrl
+  };
+  if (payload.imagePaths) nextCampaign.imagePaths = payload.imagePaths;
+  else delete nextCampaign.imagePaths;
+  state.campaignRecords.set(edit.campaignId, nextCampaign);
+  edit.photos = campaignPhotoEntries(nextCampaign, edit.campaignId);
+}
+
+async function addCampaignPhotos(files) {
+  const edit = state.campaignPhotoEdit;
+  if (!edit || state.campaignImageUploading) return;
+  const selected = Array.from(files || []);
+  if (!selected.length) return;
+  const room = GO_CAMPAIGN_PHOTO_MAX - edit.photos.length;
+  if (room <= 0) {
+    showToast(`写真は最大${GO_CAMPAIGN_PHOTO_MAX}枚です`);
+    return;
+  }
+  state.campaignImageUploading = true;
+  renderCampaignPhotoEditor();
+  const status = $("#campaign-photo-status");
+  const nextPhotos = edit.photos.slice();
+  const failures = [];
+  try {
+    for (const file of selected.slice(0, room)) {
+      if (!file.type.startsWith("image/")) {
+        failures.push(`${file.name}: 画像ファイルを選択してください`);
+        continue;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        failures.push(`${file.name}: 画像は10MB以下にしてください`);
+        continue;
+      }
+      if (status) status.textContent = `${file.name} をアップロードしています…`;
+      try {
+        nextPhotos.push({ url: await uploadCampaignImage(file), path: "" });
+      } catch (error) {
+        console.error("GO campaign photo add failed", { campaignId: edit.campaignId, fileName: file.name, error });
+        failures.push(`${file.name}: ${error.message || "アップロードに失敗しました"}`);
+      }
+    }
+    if (selected.length > room) failures.push(`写真は最大${GO_CAMPAIGN_PHOTO_MAX}枚です`);
+    if (nextPhotos.length !== edit.photos.length) await persistCampaignPhotos(nextPhotos);
+    showToast(failures.length ? `写真を保存しました。失敗: ${failures.join(" / ")}` : "写真を保存しました");
+  } catch (error) {
+    console.error("GO campaign photo save failed", { campaignId: edit.campaignId, error });
+    showToast(`写真を保存できませんでした: ${error.message || "不明なエラー"}`);
+  } finally {
+    state.campaignImageUploading = false;
+    if (state.campaignPhotoEdit) renderCampaignPhotoEditor();
+    render();
+  }
+}
+
+async function replaceCampaignPhoto(file) {
+  const edit = state.campaignPhotoEdit;
+  const index = edit?.replaceIndex ?? -1;
+  if (edit) edit.replaceIndex = -1;
+  if (!edit || !file || state.campaignImageUploading || index < 0 || index >= edit.photos.length) return;
+  if (!file.type.startsWith("image/") || file.size > 10 * 1024 * 1024) {
+    showToast("画像は10MB以下の画像ファイルを選んでください");
+    return;
+  }
+  state.campaignImageUploading = true;
+  renderCampaignPhotoEditor();
+  try {
+    const nextPhotos = edit.photos.slice();
+    nextPhotos[index] = { url: await uploadCampaignImage(file), path: "" };
+    await persistCampaignPhotos(nextPhotos);
+    showToast("写真を差し替えました");
+  } catch (error) {
+    console.error("GO campaign photo replace failed", { campaignId: edit.campaignId, error });
+    showToast(`写真を差し替えできませんでした: ${error.message || "不明なエラー"}`);
+  } finally {
+    state.campaignImageUploading = false;
+    if (state.campaignPhotoEdit) renderCampaignPhotoEditor();
+    render();
+  }
+}
+
+async function deleteCampaignPhoto(index) {
+  const edit = state.campaignPhotoEdit;
+  if (!edit || state.campaignImageUploading || index < 0 || index >= edit.photos.length) return;
+  if (!window.confirm("この写真を削除しますか？")) return;
+  state.campaignImageUploading = true;
+  renderCampaignPhotoEditor();
+  try {
+    await persistCampaignPhotos(edit.photos.filter((_, photoIndex) => photoIndex !== index));
+    showToast("写真を削除しました");
+  } catch (error) {
+    console.error("GO campaign photo delete failed", { campaignId: edit.campaignId, error });
+    showToast(`写真を削除できませんでした: ${error.message || "不明なエラー"}`);
+  } finally {
+    state.campaignImageUploading = false;
+    if (state.campaignPhotoEdit) renderCampaignPhotoEditor();
+    render();
+  }
+}
+
+async function makeCampaignPhotoMain(index) {
+  const edit = state.campaignPhotoEdit;
+  if (!edit || state.campaignImageUploading || index <= 0 || index >= edit.photos.length) return;
+  state.campaignImageUploading = true;
+  renderCampaignPhotoEditor();
+  try {
+    const nextPhotos = edit.photos.slice();
+    const [photo] = nextPhotos.splice(index, 1);
+    nextPhotos.unshift(photo);
+    await persistCampaignPhotos(nextPhotos);
+    showToast("メイン画像を変更しました");
+  } catch (error) {
+    console.error("GO campaign photo main failed", { campaignId: edit.campaignId, error });
+    showToast(`メイン画像を変更できませんでした: ${error.message || "不明なエラー"}`);
+  } finally {
+    state.campaignImageUploading = false;
+    if (state.campaignPhotoEdit) renderCampaignPhotoEditor();
+    render();
   }
 }
 
@@ -2213,6 +2387,16 @@ document.addEventListener("click", (event) => {
     openCreateRecruitmentSheet();
     return;
   }
+  const campaignPhotoMain = event.target.closest("[data-campaign-photo-main]");
+  if (campaignPhotoMain) { makeCampaignPhotoMain(Number(campaignPhotoMain.dataset.campaignPhotoMain)); return; }
+  const campaignPhotoReplace = event.target.closest("[data-campaign-photo-replace]");
+  if (campaignPhotoReplace && state.campaignPhotoEdit && !state.campaignImageUploading) {
+    state.campaignPhotoEdit.replaceIndex = Number(campaignPhotoReplace.dataset.campaignPhotoReplace);
+    $("#campaign-photo-replace-file")?.click();
+    return;
+  }
+  const campaignPhotoDelete = event.target.closest("[data-campaign-photo-delete]");
+  if (campaignPhotoDelete) { deleteCampaignPhoto(Number(campaignPhotoDelete.dataset.campaignPhotoDelete)); return; }
   const removeCampaignImage = event.target.closest("[data-remove-campaign-image]");
   if (removeCampaignImage && !state.campaignImageUploading) {
     const index = Number(removeCampaignImage.dataset.removeCampaignImage);
@@ -2250,7 +2434,8 @@ document.addEventListener("click", (event) => {
   if (event.target.closest("[data-campaign-menu]")) { openCampaignMenu(); return; }
   const campaignAction = event.target.closest("[data-campaign-action]");
   if (campaignAction) {
-    if (campaignAction.dataset.campaignAction === "schedule") openCampaignSchedule();
+    if (campaignAction.dataset.campaignAction === "photos") openCampaignPhotos();
+    else if (campaignAction.dataset.campaignAction === "schedule") openCampaignSchedule();
     else if (campaignAction.dataset.campaignAction === "close") closeCampaignEarly();
     else if (campaignAction.dataset.campaignAction === "bulk-status") openBulkStatusSheet();
     else if (campaignAction.dataset.campaignAction === "delete") deleteCampaignWithConfirmations();
@@ -2327,6 +2512,20 @@ document.addEventListener("click", (event) => {
   if (notification) markNotificationRead(notification.dataset.notificationRead);
 });
 document.addEventListener("change", (event) => {
+  if (event.target.id === "campaign-photo-add-files") {
+    addCampaignPhotos(event.target.files).catch((error) => {
+      console.error("GO campaign photo selection failed", error);
+      showToast(`写真を保存できませんでした: ${error.message || "不明なエラー"}`);
+    });
+    return;
+  }
+  if (event.target.id === "campaign-photo-replace-file") {
+    replaceCampaignPhoto(event.target.files?.[0]).catch((error) => {
+      console.error("GO campaign photo replace selection failed", error);
+      showToast(`写真を差し替えできませんでした: ${error.message || "不明なエラー"}`);
+    });
+    return;
+  }
   if (event.target.id === "new-campaign-image-files") {
     uploadCampaignImages(event.target.files).catch((error) => {
       console.error("Official GO campaign image selection failed", error);
