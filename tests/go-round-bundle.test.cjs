@@ -1,6 +1,6 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
-const { goRoundBundleViolations } = require("../functions/go-round-bundle");
+const { goRoundBundleExemptMemberIds, goRoundBundleViolations } = require("../functions/go-round-bundle");
 
 const members = [
   { id: "wonhee", name: "ウォニ" },
@@ -29,6 +29,20 @@ test("either configured partner satisfies the server rule and explicit off disab
   assert.deepEqual(goRoundBundleViolations({
     roundBundleRule: { enabled: false }
   }, members, { iroha: 2 }, [{ memberId: "iroha" }]), []);
+});
+
+test("bundled partner purchases are exempt from inventory only when a target needs a partner", () => {
+  assert.deepEqual([...goRoundBundleExemptMemberIds({}, members, { wonhee: 2 }, [
+    { memberId: "wonhee" },
+    { memberId: "yuna" }
+  ])], ["yuna"]);
+  assert.deepEqual([...goRoundBundleExemptMemberIds({}, members, { wonhee: 1 }, [
+    { memberId: "wonhee" },
+    { memberId: "yuna" }
+  ])], []);
+  assert.deepEqual([...goRoundBundleExemptMemberIds({}, members, { yuna: 3 }, [
+    { memberId: "yuna" }
+  ])], []);
 });
 
 test("custom target and partner names are normalized", () => {

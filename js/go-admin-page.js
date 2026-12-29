@@ -1271,7 +1271,7 @@ function openCampaignSchedule() {
       <label class="campaign-schedule-field"><input type="checkbox" id="campaign-round-bundle-enabled" ${bundleRule.enabled ? "checked" : ""}>自動抱き合わせを有効にする</label>
       <label class="campaign-schedule-field">対象メンバー（改行またはカンマ区切り）<textarea class="field" id="campaign-round-bundle-targets" rows="2">${esc(bundleRule.targetMembers.join("\n"))}</textarea></label>
       <label class="campaign-schedule-field">抱き合わせ先（いずれか1名以上）<textarea class="field" id="campaign-round-bundle-partners" rows="2">${esc(bundleRule.partnerMembers.join("\n"))}</textarea></label>
-      <p class="muted">購入済み数が2枠以上の対象メンバーに、指定した抱き合わせ先のうち1名以上が同じ注文に必要です。設定のない既存募集はウォンヒ・イロハ／ユナ・ミンジュが初期値になります。</p>
+      <p class="muted">購入済み数が2枠以上の対象メンバーに、指定した抱き合わせ先のうち1名以上が同じ注文に必要です。抱き合わせで購入された側は在庫数から減りません。設定のない既存募集はウォンヒ・イロハ／ユナ・ミンジュが初期値になります。</p>
     </section>
     <p class="muted">未設定の項目は開始・終了の制限なしになります。募集の有効/無効設定は変更しません。</p>
     <button class="button" style="width:100%;margin-top:12px" type="button" data-save-campaign-schedule="${esc(campaignId)}">設定を保存</button>
