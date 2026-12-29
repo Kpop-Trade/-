@@ -1908,6 +1908,7 @@ function openOrderDetail(orderId) {
     ${campaignSupportsOrderActions(order.campaignId) ? `<div class="order-status-editor">
       <label class="muted" for="order-status-${esc(order.id)}">ステータスを手動変更</label>
       <select class="field" id="order-status-${esc(order.id)}" aria-label="注文ステータス" data-status-select="${esc(order.id)}" ${order.status === "shipped" ? "disabled" : ""}>${statusOptions}</select>
+      ${isPayPay ? `<p class="muted" style="margin-top:8px">PayPay注文は、PayPayで返金したあと口座登録なしで「返金完了」にできます。</p>` : ""}
       <button class="button" style="width:100%;margin-top:8px" type="button" data-status-save="${esc(order.id)}" ${order.status === "shipped" ? "disabled" : ""}>ステータスを更新</button>
     </div>` : ""}
     <button class="button" style="width:100%;margin-top:14px" type="button" data-close-sheet>閉じる</button>`);

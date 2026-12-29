@@ -3326,7 +3326,7 @@ service cloud.firestore {
                 'pending', 'awaiting_payment', 'reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending'
               ]
               && next.status in [
-                'pending', 'awaiting_payment', 'reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending'
+                'pending', 'awaiting_payment', 'reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending', 'refunded'
               ]
             )
           )
@@ -3387,7 +3387,21 @@ service cloud.firestore {
           && (
             next.status != 'refunded'
             || (
-              resource.data.status == 'refund_pending'
+              resource.data.get('paymentMethod', 'bank_transfer') == 'paypay'
+              && resource.data.status in ['reported', 'confirmed', 'paid', 'preparing', 'shipped', 'refund_pending']
+              && next.refund.amount == resource.data.totalAmount
+              && next.refund.completedAt == request.time
+              && (
+                !exists(/databases/$(database)/documents/goOrders/$(orderId)/private/refundBank)
+                || (
+                  next.refund.bankDeletedAt == request.time
+                  && !existsAfter(/databases/$(database)/documents/goOrders/$(orderId)/private/refundBank)
+                )
+              )
+            )
+            || (
+              resource.data.get('paymentMethod', 'bank_transfer') != 'paypay'
+              && resource.data.status == 'refund_pending'
               && resource.data.refund.amount == resource.data.totalAmount
               && next.refund.bankDeletedAt == request.time
               && next.refund.completedAt == request.time
@@ -3404,6 +3418,7 @@ service cloud.firestore {
           && isNotSuspended()
           && resource.data.uid == request.auth.uid
           && resource.data.status == 'refund_pending'
+          && resource.data.get('paymentMethod', 'bank_transfer') != 'paypay'
           && next.status == 'refund_pending'
           && goOrderKeysOk(next)
           && next.diff(resource.data).affectedKeys().hasOnly(['refund', 'updatedAt'])
@@ -3470,6 +3485,7 @@ service cloud.firestore {
             && isNotSuspended()
             && orderOwner()
             && orderDoc().status == 'refund_pending'
+            && orderDoc().get('paymentMethod', 'bank_transfer') != 'paypay'
             && request.resource.data.keys().hasOnly([
               'bankName', 'branchName', 'accountType', 'accountNumber',
               'accountHolderKana', 'submittedAt'

@@ -2588,7 +2588,11 @@ async function loadRefundBank(orderId) {
   }
 }
 function buyerRefundHtml(order, refundBank) {
+  const isPayPay = orderPaymentMethod(order) === "paypay";
   if (order.status === "refund_pending") {
+    if (isPayPay) {
+      return `<aside class="go-cancel-policy"><strong>PayPayで返金手続き中です</strong><p>運営がPayPayへ返金します。口座の登録は不要です。返金が完了すると、この画面のステータスが更新されます。</p></aside>`;
+    }
     if (refundBank) {
       return `<aside class="go-cancel-policy"><strong>返金口座登録済み（振込待ち）</strong><p>${esc(refundBank.bankName)} ${esc(refundBank.branchName)} / ${esc(refundBankAccountType(refundBank.accountType))} / ${esc(maskAccountNumber(refundBank.accountNumber))}</p></aside>`;
     }
@@ -2603,7 +2607,7 @@ function buyerRefundHtml(order, refundBank) {
     </aside>`;
   }
   if (order.status === "refunded") {
-    return `<aside class="go-cancel-policy"><strong>全額返金完了（${yen(order.refund?.amount || order.totalAmount)}${order.refund?.completedAt ? ` / ${esc(when(order.refund.completedAt))}` : ""}）</strong><p>セキュリティのため登録された口座情報は削除されました。</p></aside>`;
+    return `<aside class="go-cancel-policy"><strong>全額返金完了（${yen(order.refund?.amount || order.totalAmount)}${order.refund?.completedAt ? ` / ${esc(when(order.refund.completedAt))}` : ""}）</strong><p>${isPayPay ? "PayPayへ返金済みです。" : "セキュリティのため登録された口座情報は削除されました。"}</p></aside>`;
   }
   return "";
 }
@@ -3008,6 +3012,7 @@ async function paintMyOrders(orders, orderId, orderMode, renderId, loadPrivateDe
       setSheetMode("orders", orderMode, true);
       title("注文情報");
       const refundBank = loadPrivateDetails && orderMode !== "history" && order.status === "refund_pending"
+        && orderPaymentMethod(order) !== "paypay"
         ? await loadRefundBank(order.id)
         : null;
       if (renderId !== buyerOrderRenderId) return;
@@ -3186,7 +3191,9 @@ async function submitRefundBank(orderId, button) {
     const orderRef = doc(db(), "goOrders", orderId);
     const orderSnap = await getDoc(orderRef);
     const order = orderSnap.exists() ? orderSnap.data() : null;
-    if (!order || order.uid !== uid() || order.status !== "refund_pending") throw new Error("refund_pending only");
+    if (!order || order.uid !== uid() || order.status !== "refund_pending" || orderPaymentMethod(order) === "paypay") {
+      throw new Error("refund_pending only");
+    }
     const bankRef = doc(db(), "goOrders", orderId, "private", "refundBank");
     const batch = writeBatch(db());
     batch.set(bankRef, {
@@ -4317,7 +4324,11 @@ async function markRefundPending(orderId, button) {
   }
 }
 async function markRefunded(orderId, button) {
-  if (!window.confirm("振込完了として返金口座を完全削除しますか？")) return;
+  const order = adminOrders.find((row) => row.id === orderId);
+  const confirmText = orderPaymentMethod(order) === "paypay"
+    ? "PayPayでの返金が完了したとして、この注文を返金完了にしますか？"
+    : "振込完了として返金口座を完全削除しますか？";
+  if (!window.confirm(confirmText)) return;
   button.disabled = true;
   try {
     await httpsCallable(getFunctions(getApp(), "asia-northeast1"), "updateOfficialGoOrderStatus")({
@@ -4666,9 +4677,12 @@ function adminOrderControlsHtml(order, bank, grouped = false) {
       <button type="button" class="go-bank-copy" data-save="${esc(order.id)}">更新</button>
     </div>` : ""}
     ${paid ? `<button type="button" class="go-bank-copy" data-refund="${esc(order.id)}" style="margin-top:10px">確保不可・全額返金へ</button>` : ""}
-    ${order.status === "refund_pending" ? `<div class="go-bank-row" style="margin-top:10px"><span class="go-bank-status">${bank ? "入力済み" : "未入力"}</span></div>
+    ${order.status === "refund_pending" ? (isPayPay
+      ? `<div class="go-bank-muted" style="margin-top:10px">PayPayへ返金してください。口座登録は不要です。</div>
+      <button type="button" class="go-bank-submit" data-refund-complete="${esc(order.id)}" style="margin-top:10px">返金完了にする</button>`
+      : `<div class="go-bank-row" style="margin-top:10px"><span class="go-bank-status">${bank ? "入力済み" : "未入力"}</span></div>
       ${bank ? `<div class="go-cancel-policy" style="margin-top:8px"><pre id="go-refund-copy-${esc(order.id)}" style="white-space:pre-wrap;font-family:inherit;margin:0">${esc(bankCopy)}</pre><button type="button" class="go-bank-copy" data-copy-bank="${esc(order.id)}" style="margin-top:8px">返金口座をコピー</button></div>
-      <button type="button" class="go-bank-submit" data-refund-complete="${esc(order.id)}" style="margin-top:10px">返金完了にする</button>` : ""}` : ""}
+      <button type="button" class="go-bank-submit" data-refund-complete="${esc(order.id)}" style="margin-top:10px">返金完了にする</button>` : ""}`) : ""}
     ${order.status === "refunded" ? `<div class="go-bank-muted" style="margin-top:8px">全額返金完了：${yen(order.refund?.amount || order.totalAmount)}${order.refund?.completedAt ? ` / ${esc(when(order.refund.completedAt))}` : ""}</div>` : ""}
   </div>`;
 }
@@ -4723,7 +4737,7 @@ async function paintAdmin() {
     : [];
   const rows = visibleGroups.flatMap((group) => group.orders);
   const refundBanks = new Map();
-  await Promise.all(rows.filter((order) => order.status === "refund_pending").map(async (order) => {
+  await Promise.all(rows.filter((order) => order.status === "refund_pending" && orderPaymentMethod(order) !== "paypay").map(async (order) => {
     refundBanks.set(order.id, await loadRefundBank(order.id));
   }));
   list.innerHTML = visibleGroups.map((group) => {
