@@ -16,6 +16,7 @@ const {
   calculateShippingFee,
   orderQuantity
 } = require("./go-bundle-shipping");
+const { goOrderPaymentMethod, goRefundCompletionError } = require("./go-refund-status");
 // Admin SDK の Storage は GCS 実バケット名（通常 *.appspot.com）を使う
 admin.initializeApp({
   storageBucket: "illit-7ecd4.appspot.com"
@@ -7082,10 +7083,9 @@ exports.updateOfficialGoOrderStatus = onCall(async (request) => {
         && !["reported", "confirmed", "paid", "preparing", "shipped", "refund_pending"].includes(order.status)) {
         throw new HttpsError("failed-precondition", "返金対象の注文状態ではありません");
       }
-      if (nextStatus === "refunded"
-        && (order.status !== "refund_pending" || !refundBankSnap?.exists
-          || Number(order.refund?.amount) !== Number(order.totalAmount))) {
-        throw new HttpsError("failed-precondition", "返金口座が登録された返金待ち注文だけ完了できます");
+      if (nextStatus === "refunded") {
+        const refundError = goRefundCompletionError(order, refundBankSnap?.exists === true);
+        if (refundError) throw new HttpsError("failed-precondition", refundError);
       }
       const oldActive = GO_ROUND_ACTIVE_STATUSES.has(order.status);
       const newActive = GO_ROUND_ACTIVE_STATUSES.has(nextStatus);
@@ -7114,11 +7114,12 @@ exports.updateOfficialGoOrderStatus = onCall(async (request) => {
       } else if (nextStatus === "refunded") {
         const refund = order.refund && typeof order.refund === "object" ? order.refund : {};
         const reason = String(refund.reason || "").trim().slice(0, 400);
+        const isPayPay = goOrderPaymentMethod(order) === "paypay";
         patch.refund = {
           amount: Math.floor(Number(refund.amount) || Number(order.totalAmount) || 0),
           ...(reason ? { reason } : {}),
           completedAt: FV.serverTimestamp(),
-          bankDeletedAt: FV.serverTimestamp()
+          ...(!isPayPay || refundBankSnap?.exists ? { bankDeletedAt: FV.serverTimestamp() } : {})
         };
         transaction.delete(refundBankRef);
       }
