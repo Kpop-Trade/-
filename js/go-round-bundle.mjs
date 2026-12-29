@@ -48,3 +48,20 @@ export function goRoundBundleRequirements(campaign, members, counts, items) {
     }))
     .filter((requirement) => !requirement.satisfied);
 }
+
+export function goRoundBundleExemptMemberIds(campaign, members, counts, items) {
+  const rule = goRoundBundleRule(campaign);
+  if (!rule.enabled) return new Set();
+  const targets = new Set(rule.targetMembers.map(normalizeGoMemberName));
+  const partners = new Set(rule.partnerMembers.map(normalizeGoMemberName));
+  const selectedIds = new Set((items || []).map((item) => String(item?.memberId || "")));
+  const needsPartner = (members || []).some((member) =>
+    targets.has(normalizeGoMemberName(member.name || member.memberName))
+    && (Number(counts?.[member.id]) || 0) >= 2
+    && selectedIds.has(String(member.id)));
+  if (!needsPartner) return new Set();
+  return new Set((members || [])
+    .filter((member) => partners.has(normalizeGoMemberName(member.name || member.memberName))
+      && selectedIds.has(String(member.id)))
+    .map((member) => String(member.id)));
+}

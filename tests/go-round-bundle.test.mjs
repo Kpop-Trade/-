@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  goRoundBundleExemptMemberIds,
   goRoundBundleRequirements,
   goRoundBundleRule,
   normalizeGoMemberName
@@ -37,6 +38,17 @@ test("only target purchases from the third slot require at least one configured 
   assert.deepEqual(goRoundBundleRequirements({
     roundBundleRule: { enabled: false }
   }, members, { wonhee: 2 }, [{ memberId: "wonhee" }]), []);
+});
+
+test("partner members bought to satisfy a third-slot bundle do not count as stock use", () => {
+  assert.deepEqual([...goRoundBundleExemptMemberIds({}, members, { wonhee: 2 }, [
+    { memberId: "wonhee" },
+    { memberId: "minju" }
+  ])], ["minju"]);
+  assert.deepEqual([...goRoundBundleExemptMemberIds({}, members, { wonhee: 1 }, [
+    { memberId: "wonhee" },
+    { memberId: "minju" }
+  ])], []);
 });
 
 test("configured members and either partner are honored", () => {

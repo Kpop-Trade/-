@@ -8,7 +8,7 @@ const admin = require("firebase-admin");
 const { randomUUID, randomInt, createHash } = require("crypto");
 const { buildGoShippingEmail } = require("./go-shipping-email");
 const { allocateAutoGoMember } = require("./auto-go-member-allocation");
-const { goRoundBundleViolations } = require("./go-round-bundle");
+const { goRoundBundleViolations, goRoundBundleExemptMemberIds } = require("./go-round-bundle");
 const { DEFAULT_INITIAL_SLOTS_PER_MEMBER, goCurrentRound } = require("./go-round-inventory");
 const {
   buildGoBundleCandidates,
@@ -6559,6 +6559,7 @@ function goInventoryRef(campaignId) {
 function goOrderQuantityByMember(order) {
   const quantities = {};
   (Array.isArray(order?.items) ? order.items : []).forEach((item) => {
+    if (item?.inventoryExempt === true) return;
     const memberId = String(item?.memberId || "");
     const qty = Math.max(0, Math.floor(Number(item?.qty) || 0));
     if (memberId && qty > 0) quantities[memberId] = (quantities[memberId] || 0) + qty;
@@ -6817,7 +6818,12 @@ exports.createOfficialGoOrder = onCall(async (request) => {
         `${issue.targetName}は3枠目以降のため、${issue.partnerNames.join(" または ")}との同時購入が必要です。`
       );
     }
+    const exemptMemberIds = goRoundBundleExemptMemberIds(campaign, members, inventory.counts, items);
+    items.forEach((item) => {
+      if (exemptMemberIds.has(item.memberId)) item.inventoryExempt = true;
+    });
     for (const item of items) {
+      if (item.inventoryExempt === true) continue;
       if (inventory.counts[item.memberId] >= status.round) {
         throw new HttpsError("failed-precondition", "このメンバーの枠は現在満員です。全メンバー分が埋まると次の枠が開放されます。");
       }
@@ -6881,7 +6887,10 @@ exports.createOfficialGoOrder = onCall(async (request) => {
       if (paypayLink || paypaySenderName) order.paymentReportedAt = now;
     }
     const nextCounts = { ...inventory.counts };
-    items.forEach((item) => { nextCounts[item.memberId] += 1; });
+    items.forEach((item) => {
+      if (item.inventoryExempt === true) return;
+      nextCounts[item.memberId] += 1;
+    });
     transaction.create(orderRef, order);
     transaction.create(orderRef.collection("private").doc("shipping"), {
       name: shipping.name.trim(),
