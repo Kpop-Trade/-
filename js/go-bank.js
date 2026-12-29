@@ -1,4 +1,4 @@
-import { Timestamp, onSnapshot, collection, doc, getDoc, getDocs, setDoc, updateDoc, query, where, orderBy, limit, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { Timestamp, deleteField, onSnapshot, collection, doc, getDoc, getDocs, setDoc, updateDoc, query, where, orderBy, limit, serverTimestamp, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-functions.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
@@ -1135,7 +1135,9 @@ async function saveCampaignPhotos(urls, paths) {
     coverImageUrl: imageUrls[0] || "",
     updatedAt: serverTimestamp()
   };
-  if (imagePaths.length === imageUrls.length && imagePaths.every(photoPathOk)) payload.imagePaths = imagePaths;
+  payload.imagePaths = imagePaths.length === imageUrls.length && imagePaths.every(photoPathOk)
+    ? imagePaths
+    : deleteField();
   await setDoc(doc(db(), "goCampaigns", activeCampaignId), payload, { merge: true });
   adminPhotoUrls = imageUrls;
   adminPhotoPaths = imageUrls.map((url, index) => photoPathOk(imagePaths[index]) ? imagePaths[index] : pathFromDownloadUrl(url));
