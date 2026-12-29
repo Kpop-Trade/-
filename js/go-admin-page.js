@@ -1,5 +1,6 @@
 import { getApps, getApp, initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging.js";
 import {
   collection, deleteField, doc, getDoc, getDocs, limit, orderBy, query, serverTimestamp, setDoc, startAfter, Timestamp, updateDoc, writeBatch, addDoc
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -23,6 +24,8 @@ const firebaseConfig = {
   appId: "1:1060277997826:web:e47d21d9edc538bb86321b"
 };
 const ADMIN_UIDS = new Set(["Ay6VCS8HTgM3RqjDYZ0wKdHrSKz1", "GvVhAmT56GZjsWrl1YRaStB81im1"]);
+const ADMIN_PUSH_VAPID_KEY = "BDDp7KKSAF7CUspZG5J6wnkIqJlwgPaabfUnjuAQd8EcIgeiVj8zzazsy_O4Ick_t8w__7NasrngncK102c7wWg";
+let adminPushBound = false;
 const CAMPAIGN_IMAGE_UPLOAD_WORKER = "https://mybias-upload-worker.darekatoosyaberi.workers.dev";
 const CAMPAIGN_IMAGE_R2_ORIGIN = "https://pub-6612f3e521bc46d28b3418eff56b5f4c.r2.dev";
 const STATUS = {
@@ -1934,6 +1937,71 @@ function openOrderDetail(orderId) {
   }
 }
 
+function adminPushStatusText() {
+  if (!("Notification" in window) || !("serviceWorker" in navigator)) return "このブラウザはプッシュ通知に対応していません。";
+  if (Notification.permission === "granted") return "この端末の注文プッシュ通知はオンです。";
+  if (Notification.permission === "denied") return "通知権限が拒否されています。端末の設定で許可してください。";
+  return "注文が入ったとき、管理者だけにプッシュ通知を送ります。";
+}
+
+async function saveAdminPushToken() {
+  const user = auth.currentUser;
+  if (!user || !ADMIN_UIDS.has(user.uid)) throw new Error("管理者としてログインしてください。");
+  const registration = await navigator.serviceWorker.register("/firebase-messaging-sw.js", { scope: "/", updateViaCache: "none" });
+  await navigator.serviceWorker.ready;
+  const token = await getToken(getMessaging(app), {
+    serviceWorkerRegistration: registration,
+    vapidKey: ADMIN_PUSH_VAPID_KEY
+  });
+  if (!token) throw new Error("通知トークンの取得に失敗しました。");
+  await setDoc(doc(db, "users", user.uid, "tokens", token), {
+    token,
+    ua: navigator.userAgent.slice(0, 120),
+    updatedAt: serverTimestamp()
+  });
+  await setDoc(doc(db, "users", user.uid), {
+    fcmToken: token,
+    fcmTokenUpdatedAt: serverTimestamp()
+  }, { merge: true });
+  if (!adminPushBound) {
+    onMessage(getMessaging(app), (payload) => {
+      const notice = payload.notification || payload.data || {};
+      showToast([notice.title, notice.body].filter(Boolean).join(" "));
+    });
+    adminPushBound = true;
+  }
+}
+
+async function enableAdminOrderPush() {
+  if (!("Notification" in window) || !("serviceWorker" in navigator)) {
+    showToast("このブラウザはプッシュ通知に対応していません");
+    return;
+  }
+  const permission = await Notification.requestPermission();
+  if (permission !== "granted") {
+    showToast("通知権限が許可されませんでした");
+    return;
+  }
+  try {
+    await saveAdminPushToken();
+    showToast("注文のプッシュ通知をオンにしました");
+    if (state.adminNotifications) openNotifications();
+  } catch (error) {
+    console.error("Admin order push setup failed", error);
+    showToast(`通知をオンにできませんでした: ${error.message || "不明なエラー"}`);
+  }
+}
+
+async function syncAdminOrderPush() {
+  if (!auth.currentUser || !ADMIN_UIDS.has(auth.currentUser.uid)) return;
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    await saveAdminPushToken();
+  } catch (error) {
+    console.warn("Admin order push token refresh failed", error);
+  }
+}
+
 function openNotifications() {
   const unread = state.adminNotifications.filter((item) => item.read !== true).length;
   const rows = state.adminNotifications.map((notification) => `<div class="order-item-line">
@@ -1946,6 +2014,8 @@ function openNotifications() {
   </div>`).join("");
   openSheet(`<div class="sheet-heading"><strong id="sheet-title">管理者通知</strong>
     <button class="button button-outline button-sm" type="button" data-mark-all-read ${unread ? "" : "disabled"}>すべて既読</button></div>
+    <p class="muted" id="admin-push-status">${esc(adminPushStatusText())}</p>
+    <button class="button button-outline" style="width:100%;margin:8px 0 12px" type="button" data-enable-admin-push>この端末で注文通知をオンにする</button>
     ${rows || `<div class="empty">通知はありません。</div>`}
     <button class="button" style="width:100%;margin-top:14px" type="button" data-close-sheet>閉じる</button>`);
 }
@@ -2419,6 +2489,7 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (event.target.closest("[data-open-notifications]")) { openNotifications(); return; }
+  if (event.target.closest("[data-enable-admin-push]")) { enableAdminOrderPush(); return; }
   if (event.target.closest("[data-mark-all-read]")) { markAllNotificationsRead(); return; }
   const manualShipmentStart = event.target.closest("[data-manual-shipment-start]");
   if (manualShipmentStart) { openManualShipmentCandidates(manualShipmentStart.dataset.manualShipmentStart); return; }
@@ -2581,6 +2652,7 @@ onAuthStateChanged(auth, async (user) => {
     if (orders) orders.innerHTML = `<div class="empty">注文情報を読み込んでいます…</div>`;
     render();
     await loadData();
+    syncAdminOrderPush();
   } catch (error) {
     console.error("GO admin initial load failed", error);
     showError(`管理情報を読み込めませんでした: ${error.message || "権限を確認してください"}`);

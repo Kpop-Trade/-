@@ -356,7 +356,7 @@ exports.sendTestPush = onCall(async (request) => {
 });
 
 // アプリ内通知（サブコレクション）＋必要なら通知欄へコピー＋プッシュ
-async function notify(uid, { id, text, type = "info", link = null, title = "ILLIT Trade", once = false, guardTradeId = null, sentFlag = null }) {
+async function notify(uid, { id, text, type = "info", link = null, title = "ILLIT Trade", once = false, guardTradeId = null, sentFlag = null, push: sendPush = true }) {
   const category = inboxCategory({ type, link, text, title });
   const isAutoGo = category === "autogo";
   const createOnce = once || isAutoGo;
@@ -429,6 +429,15 @@ async function notify(uid, { id, text, type = "info", link = null, title = "ILLI
   const shouldMirror = category === "autogo" || (category === "trade" && !(link && link.k));
   if (shouldMirror) {
     await mirrorInbox(uid, { id: id || ref.id, text, type, link, title, category }).catch((e) => console.warn("inbox mirror", e));
+  }
+  if (sendPush === false) {
+    console.log("FCM notification skipped", {
+      targetUid: uid,
+      tokenCount: null,
+      skipReason: "push_disabled",
+      title
+    });
+    return;
   }
   try {
     const result = await push(uid, title, text, link, id || ref.id);
@@ -7296,7 +7305,8 @@ exports.notifyGoBuyerOnOrderCreated = onDocumentCreated("goOrders/{orderId}", as
     text: text.slice(0, 200),
     type: "success",
     link: { k: "go", id: event.params.orderId, url: goBuyerOrderUrl(event.params.orderId) },
-    once: true
+    once: true,
+    push: false
   });
 });
 
