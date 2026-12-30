@@ -21989,7 +21989,7 @@ window.openAzukariApp = function() {
       if (!_aiCardVectorsPromise) {
         const pending = (async () => {
           // 共通マスター DINOv2 インデックス（全ユーザーが参照する全体カタログ）
-          const base = await fetch("./card_vectors.json?v=20261117b", { cache: "no-store" })
+          const base = await fetch("./card_vectors.json?v=6cd05ecd0d41cc88")
             .then(r => r.ok ? r.json() : null)
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
             .catch(() => ({}));

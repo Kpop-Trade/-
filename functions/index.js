@@ -8,6 +8,14 @@ const admin = require("firebase-admin");
 const { randomUUID, randomInt, createHash } = require("crypto");
 const { buildGoShippingEmail } = require("./go-shipping-email");
 const { allocateAutoGoMember } = require("./auto-go-member-allocation");
+const {
+  EXPIRED_ORDER_LIMIT,
+  SHIPPING_PENALTY_MS,
+  isExpiredPaymentDeadline,
+  isPurchaseDeadlineDue,
+  arrivalWindowMissing,
+  paymentDeadlineMillis
+} = require("./deadline-jobs");
 const { goRoundBundleViolations, goRoundBundleExemptMemberIds } = require("./go-round-bundle");
 const { DEFAULT_INITIAL_SLOTS_PER_MEMBER, goCurrentRound } = require("./go-round-inventory");
 const {
@@ -1183,7 +1191,10 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
     const delayJustReported = !before.delayReportedAt && !!after.delayReportedAt;
     const shipmentJustRegistered = !before.shippedAt && !!after.shippedAt;
     const matchJustRegistered = before.status !== "matched" && after.status === "matched";
-    if (!arrivalJustReported && !revealJustRegistered && !purchaseJustReported &&
+    const arrivalTimestampJustSet =
+      (!timestampMillis(before.arrivedAt) && timestampMillis(after.arrivedAt) > 0) ||
+      (!timestampMillis(before.albumReceivedAt) && timestampMillis(after.albumReceivedAt) > 0);
+    if (!arrivalJustReported && !arrivalTimestampJustSet && !revealJustRegistered && !purchaseJustReported &&
         !delayJustReported && !shipmentJustRegistered && !matchJustRegistered) {
       console.log("FCM notification trigger skipped", {
         event: "onAutoGoArrivalOrRevealRegistered",
@@ -1249,7 +1260,7 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
       });
     }
 
-    if (arrivalJustReported) {
+    if (arrivalJustReported || arrivalTimestampJustSet) {
       const result = await tryStartAutoGoArrivalWindow(event.params.poolId, {});
       if (!result.started) {
         console.info("Auto-GO arrival countdown status", {
@@ -1259,7 +1270,7 @@ exports.onAutoGoArrivalOrRevealRegistered = onDocumentUpdated(
           deadlineAtMs: result.revealDeadlineAtMs || null
         });
       }
-      if (result.started) {
+      if (result.started && arrivalJustReported) {
       const members = await poolRef.collection("entries").get();
       await Promise.all(members.docs
         .filter((entry) => entry.data().status !== "cancelled" &&
@@ -1655,147 +1666,169 @@ async function closeAutoGoRevealWindow(poolId, poolRef, poolData, options) {
   return { matched, unmatched, finalized: finalize, deadlinePassed };
 }
 
-exports.processAutoGoDeadlines = onSchedule({
-  schedule: "every 1 minutes",
-  timeoutSeconds: 540,
-  memory: "512MiB",
-  maxInstances: 1
-}, async () => {
-  const now = Date.now();
-  const pools = await db.collection("auto_go_pools")
-    .where("status", "in", ["recruiting", "activating", "active"])
-    .get();
-  for (const poolDoc of pools.docs) {
-    let pool = poolDoc.data();
-    const poolId = poolDoc.id;
-    if (!pool.fiveArrivedAt || !(pool.matchingDeadlineAt && pool.revealDeadlineAt)) {
-      await tryStartAutoGoArrivalWindow(poolId, {});
-      const refreshedPool = await poolDoc.ref.get();
-      if (!refreshedPool.exists) continue;
-      pool = refreshedPool.data() || {};
-    }
-    const minimum = autoGoMinimumCount(pool);
-    if (pool.status === "recruiting" && isAutoGoRecruitmentEnded(pool, now)) {
-      if (Number(pool.totalCount || 0) >= minimum) {
-        await poolDoc.ref.update({ recruitmentClosedAt: pool.recruitmentClosedAt || FV.serverTimestamp() });
-        await activateAutoGoPool(poolId);
-      } else {
-        await cancelAutoGoPoolForInsufficientParticipants(poolDoc.ref, poolId, pool, now);
-      }
-    } else if (pool.status === "activating") {
+async function collectQueryDocs(queries) {
+  const docs = new Map();
+  for (const query of queries) {
+    const snap = await query.get();
+    snap.docs.forEach((doc) => docs.set(doc.ref.path, doc));
+  }
+  return [...docs.values()];
+}
+
+function deadlineBoundQueries(collectionRef, status, field, cutoffMs) {
+  const cutoffTs = admin.firestore.Timestamp.fromMillis(cutoffMs);
+  return [
+    collectionRef.where("status", "==", status).where(field, "<=", cutoffTs),
+    collectionRef.where("status", "==", status).where(field, "<=", cutoffMs)
+  ];
+}
+
+async function loadDueAutoGoPools(now) {
+  const pools = db.collection("auto_go_pools");
+  const nowTs = admin.firestore.Timestamp.fromMillis(now);
+  return collectQueryDocs([
+    pools.where("status", "==", "activating"),
+    pools.where("status", "==", "recruiting").where("recruitEndAt", "<=", nowTs),
+    pools.where("status", "==", "recruiting").where("recruitEndAt", "<=", now),
+    pools.where("status", "==", "recruiting").where("recruitmentClosedAt", "<=", nowTs),
+    pools.where("status", "==", "active").where("recruitEndAt", "<=", nowTs),
+    pools.where("status", "==", "active").where("recruitEndAt", "<=", now),
+    pools.where("status", "==", "active").where("matchingDeadlineAt", "<=", nowTs),
+    pools.where("status", "==", "active").where("matchingDeadlineAt", "<=", now),
+    pools.where("status", "==", "active").where("revealDeadlineAt", "<=", nowTs),
+    pools.where("status", "==", "active").where("revealDeadlineAt", "<=", now)
+  ]);
+}
+
+async function processImmediateAutoGoPool(poolDoc, now) {
+  const pool = poolDoc.data() || {};
+  const poolId = poolDoc.id;
+  const minimum = autoGoMinimumCount(pool);
+  if (pool.status === "recruiting" && isAutoGoRecruitmentEnded(pool, now)) {
+    if (Number(pool.totalCount || 0) >= minimum) {
+      await poolDoc.ref.update({ recruitmentClosedAt: pool.recruitmentClosedAt || FV.serverTimestamp() });
       await activateAutoGoPool(poolId);
+    } else {
+      await cancelAutoGoPoolForInsufficientParticipants(poolDoc.ref, poolId, pool, now);
     }
+  } else if (pool.status === "activating") {
+    await activateAutoGoPool(poolId);
+  }
 
-    if (pool.status === "active") {
-      if (pool.recruitEndAt && timestampMillis(pool.recruitEndAt) <= now && !pool.recruitmentClosedAt) {
-        await poolDoc.ref.update({ recruitmentClosedAt: FV.serverTimestamp() });
-      }
-      const matchedEntries = await poolDoc.ref.collection("entries").where("status", "==", "matched").get();
-      for (const entryDoc of matchedEntries.docs) {
-        const entry = entryDoc.data();
-        const uid = String(entry.uid || entryDoc.id);
-        if (isAutoGoDummyUid(uid) || entry.isDummy === true) continue;
-        if (entry.noMatchResult || !entry.shipToAddress || entry.shippedAt ||
-            !entry.matchedAt || timestampMillis(entry.matchedAt) > now - 72 * 60 * 60 * 1000) continue;
-        const userRef = db.collection("users").doc(uid);
-        const penalized = await db.runTransaction(async (tx) => {
-          const [currentEntry, userSnap] = await Promise.all([
-            tx.get(entryDoc.ref),
-            tx.get(userRef)
-          ]);
-          if (!currentEntry.exists) return false;
-          const current = currentEntry.data();
-          if (current.status !== "matched" || current.shippedAt || current.noMatchResult ||
-              !current.shipToAddress || !current.matchedAt ||
-              timestampMillis(current.matchedAt) > Date.now() - 72 * 60 * 60 * 1000) return false;
-          tx.update(entryDoc.ref, {
-            status: "unshipped_penalty",
-            penalty: true,
-            penaltyReason: "shipping_not_registered_within_72_hours",
-            penalizedAt: FV.serverTimestamp()
-          });
-          tx.set(userRef, {
-            autoGoBanned: true,
-            autoGoBanReason: "unshipped_autogo_entry",
-            autoGoBanAt: FV.serverTimestamp(),
-            autoGoPenaltyHistory: FV.arrayUnion({
-              poolId,
-              reason: "shipping_not_registered_within_72_hours",
-              matchedAt: current.matchedAt,
-              penalizedAt: admin.firestore.Timestamp.now()
-            })
-          }, { merge: true });
-          return true;
-        });
-        if (penalized) {
-          const notice = `Auto-GO「${pool.title || poolId}」でマッチング後72時間以内に発送伝票が登録されなかった参加者（UID: ${uid}）を自動除外し、永久参加停止にしました。`;
-          await Promise.all(ADMIN_UIDS.map((adminUid) => notify(adminUid, {
-            id: `autogo_unshipped_${poolId}_${entryDoc.id}`,
-            text: notice,
-            type: "admin",
-            link: { k: "autogo", id: poolId },
-            title: "⚠️ Auto-GO未発送・永久参加停止"
-          })));
-          await notify(uid, {
-            id: `autogo_unshipped_${poolId}_${entryDoc.id}`,
-            text: "マッチング後72時間以内に発送伝票が登録されなかったため、Auto-GOへの参加を停止しました。",
-            type: "admin",
-            link: { k: "autogo", id: poolId },
-            title: "⚠️ Auto-GO参加停止"
-          });
-        }
-      }
-      const entries = await poolDoc.ref.collection("entries").where("status", "==", "confirmed").get();
-      for (const entry of entries.docs) {
-        const entryData = entry.data() || {};
-        const uid = String(entryData.uid || entry.id);
-        if (isAutoGoDummyUid(uid) || entryData.isDummy === true) continue;
-        if (!entryData.purchaseDeadlineAt || timestampMillis(entryData.purchaseDeadlineAt) > now) continue;
-        const expired = await db.runTransaction(async (tx) => {
-          const current = await tx.get(entry.ref);
-          if (!current.exists || current.data().status !== "confirmed") return false;
-          if (timestampMillis(current.data().purchaseDeadlineAt) > Date.now()) return false;
-          tx.update(entry.ref, {
-            status: "cancelled",
-            penalty: true,
-            penaltyReason: "purchase_not_registered",
-            cancelledAt: FV.serverTimestamp()
-          });
-          return true;
-        });
-        if (expired) {
-          await recordAutoGoPenalty(uid, poolId);
-          await notify(uid, {
-            id: `autogo_purchase_expired_${poolId}_${entry.id}`,
-            text: `「${pool.title || "Auto-GO"}」の購入登録が10時間以内に完了しなかったため、参加枠がキャンセルされました。ペナルティが記録されました。`,
-            type: "admin",
-            link: { k: "autogo", id: poolId },
-            title: "⚠️ Auto-GO購入登録期限切れ"
-          });
-        }
-      }
-    }
-
-    const matchingDeadlineMs = timestampMillis(pool.matchingDeadlineAt || pool.revealDeadlineAt);
-    const revealDue = matchingDeadlineMs > 0 && matchingDeadlineMs <= now;
-    const needsFirstMatch = revealDue && !pool.matchingClosedAt;
-    const needsDummyRematch = revealDue && isAutoGoTestPool(pool) && !pool.dummyMatchFixedAt;
-    if (needsFirstMatch || needsDummyRematch) {
-      await closeAutoGoRevealWindow(
-        poolId,
-        poolDoc.ref,
-        pool,
-        { finalize: false, closeMatching: true }
-      );
+  if (pool.status === "active") {
+    if (pool.recruitEndAt && timestampMillis(pool.recruitEndAt) <= now && !pool.recruitmentClosedAt) {
+      await poolDoc.ref.update({ recruitmentClosedAt: FV.serverTimestamp() });
     }
   }
 
-  // 補修: 既に cancelled だが cancelNotified が無いプールへ通知を送る（重複はフラグで防止）
-  try {
-    const cancelledSnap = await db.collection("auto_go_pools")
+  const matchingDeadlineMs = timestampMillis(pool.matchingDeadlineAt || pool.revealDeadlineAt);
+  const revealDue = matchingDeadlineMs > 0 && matchingDeadlineMs <= now;
+  const needsFirstMatch = revealDue && !pool.matchingClosedAt;
+  const needsDummyRematch = revealDue && isAutoGoTestPool(pool) && !pool.dummyMatchFixedAt;
+  if (needsFirstMatch || needsDummyRematch) {
+    await closeAutoGoRevealWindow(
+      poolId,
+      poolDoc.ref,
+      pool,
+      { finalize: false, closeMatching: true }
+    );
+  }
+}
+
+async function applyAutoGoShippingPenalty(poolDoc, pool, entryDoc, now) {
+  const poolId = poolDoc.id;
+  const entry = entryDoc.data() || {};
+  const uid = String(entry.uid || entryDoc.id);
+  if (isAutoGoDummyUid(uid) || entry.isDummy === true) return;
+  if (entry.noMatchResult || !entry.shipToAddress || entry.shippedAt ||
+      !entry.matchedAt || timestampMillis(entry.matchedAt) > now - SHIPPING_PENALTY_MS) return;
+  const userRef = db.collection("users").doc(uid);
+  const penalized = await db.runTransaction(async (tx) => {
+    const [currentEntry, userSnap] = await Promise.all([
+      tx.get(entryDoc.ref),
+      tx.get(userRef)
+    ]);
+    if (!currentEntry.exists) return false;
+    const current = currentEntry.data();
+    if (current.status !== "matched" || current.shippedAt || current.noMatchResult ||
+        !current.shipToAddress || !current.matchedAt ||
+        timestampMillis(current.matchedAt) > Date.now() - SHIPPING_PENALTY_MS) return false;
+    tx.update(entryDoc.ref, {
+      status: "unshipped_penalty",
+      penalty: true,
+      penaltyReason: "shipping_not_registered_within_72_hours",
+      penalizedAt: FV.serverTimestamp()
+    });
+    tx.set(userRef, {
+      autoGoBanned: true,
+      autoGoBanReason: "unshipped_autogo_entry",
+      autoGoBanAt: FV.serverTimestamp(),
+      autoGoPenaltyHistory: FV.arrayUnion({
+        poolId,
+        reason: "shipping_not_registered_within_72_hours",
+        matchedAt: current.matchedAt,
+        penalizedAt: admin.firestore.Timestamp.now()
+      })
+    }, { merge: true });
+    return true;
+  });
+  if (!penalized) return;
+  const notice = `Auto-GO「${pool.title || poolId}」でマッチング後72時間以内に発送伝票が登録されなかった参加者（UID: ${uid}）を自動除外し、永久参加停止にしました。`;
+  await Promise.all(ADMIN_UIDS.map((adminUid) => notify(adminUid, {
+    id: `autogo_unshipped_${poolId}_${entryDoc.id}`,
+    text: notice,
+    type: "admin",
+    link: { k: "autogo", id: poolId },
+    title: "⚠️ Auto-GO未発送・永久参加停止"
+  })));
+  await notify(uid, {
+    id: `autogo_unshipped_${poolId}_${entryDoc.id}`,
+    text: "マッチング後72時間以内に発送伝票が登録されなかったため、Auto-GOへの参加を停止しました。",
+    type: "admin",
+    link: { k: "autogo", id: poolId },
+    title: "⚠️ Auto-GO参加停止"
+  });
+}
+
+async function expireAutoGoPurchaseEntry(poolDoc, pool, entryDoc, now) {
+  const poolId = poolDoc.id;
+  const entryData = entryDoc.data() || {};
+  const uid = String(entryData.uid || entryDoc.id);
+  if (isAutoGoDummyUid(uid) || entryData.isDummy === true) return;
+  if (!isPurchaseDeadlineDue({ ...entryData, uid, status: entryData.status || "confirmed" }, now)) return;
+  const expired = await db.runTransaction(async (tx) => {
+    const current = await tx.get(entryDoc.ref);
+    if (!current.exists || current.data().status !== "confirmed") return false;
+    if (timestampMillis(current.data().purchaseDeadlineAt) > Date.now()) return false;
+    tx.update(entryDoc.ref, {
+      status: "cancelled",
+      penalty: true,
+      penaltyReason: "purchase_not_registered",
+      cancelledAt: FV.serverTimestamp()
+    });
+    return true;
+  });
+  if (!expired) return;
+  await recordAutoGoPenalty(uid, poolId);
+  await notify(uid, {
+    id: `autogo_purchase_expired_${poolId}_${entryDoc.id}`,
+    text: `「${pool.title || "Auto-GO"}」の購入登録が10時間以内に完了しなかったため、参加枠がキャンセルされました。ペナルティが記録されました。`,
+    type: "admin",
+    link: { k: "autogo", id: poolId },
+    title: "⚠️ Auto-GO購入登録期限切れ"
+  });
+}
+
+async function repairCancelledAutoGoNotifications(now) {
+  let cursor = null;
+  for (;;) {
+    let query = db.collection("auto_go_pools")
       .where("status", "==", "cancelled")
-      .limit(40)
-      .get();
+      .orderBy(admin.firestore.FieldPath.documentId())
+      .limit(40);
+    if (cursor) query = query.startAfter(cursor);
+    const cancelledSnap = await query.get();
+    if (cancelledSnap.empty) break;
     for (const cancelledDoc of cancelledSnap.docs) {
       const data = cancelledDoc.data() || {};
       if (data.cancelNotified === true) continue;
@@ -1808,6 +1841,59 @@ exports.processAutoGoDeadlines = onSchedule({
         now
       );
     }
+    cursor = cancelledSnap.docs[cancelledSnap.docs.length - 1];
+    if (cancelledSnap.size < 40) break;
+  }
+}
+
+exports.processAutoGoDeadlines = onSchedule({
+  schedule: "every 1 minutes",
+  timeoutSeconds: 540,
+  memory: "512MiB",
+  maxInstances: 1
+}, async () => {
+  const now = Date.now();
+  const poolDocs = await loadDueAutoGoPools(now);
+  for (const poolDoc of poolDocs) {
+    await processImmediateAutoGoPool(poolDoc, now);
+  }
+});
+
+exports.processAutoGoDeferredDeadlines = onSchedule({
+  schedule: "every 30 minutes",
+  timeoutSeconds: 540,
+  memory: "512MiB",
+  maxInstances: 1
+}, async () => {
+  const now = Date.now();
+  const livePools = await db.collection("auto_go_pools")
+    .where("status", "in", ["recruiting", "activating", "active"])
+    .get();
+  for (const poolDoc of livePools.docs) {
+    let pool = poolDoc.data() || {};
+    if (arrivalWindowMissing(pool)) {
+      await tryStartAutoGoArrivalWindow(poolDoc.id, {});
+      const refreshedPool = await poolDoc.ref.get();
+      if (!refreshedPool.exists) continue;
+      pool = refreshedPool.data() || {};
+    }
+    if (pool.status !== "active") continue;
+    const matchedEntries = await collectQueryDocs(
+      deadlineBoundQueries(poolDoc.ref.collection("entries"), "matched", "matchedAt", now - SHIPPING_PENALTY_MS)
+    );
+    for (const entryDoc of matchedEntries) {
+      await applyAutoGoShippingPenalty(poolDoc, pool, entryDoc, now);
+    }
+    const confirmedEntries = await collectQueryDocs(
+      deadlineBoundQueries(poolDoc.ref.collection("entries"), "confirmed", "purchaseDeadlineAt", now)
+    );
+    for (const entryDoc of confirmedEntries) {
+      await expireAutoGoPurchaseEntry(poolDoc, pool, entryDoc, now);
+    }
+  }
+
+  try {
+    await repairCancelledAutoGoNotifications(now);
   } catch (repairError) {
     console.warn("Auto-GO cancel notification repair failed:", repairError);
   }
@@ -7142,26 +7228,53 @@ exports.updateOfficialGoOrderStatus = onCall(async (request) => {
   }
 });
 
+async function loadExpiredOfficialGoOrders(now) {
+  const nowMs = now.toMillis();
+  const expired = [];
+  const seen = new Set();
+  const bounds = [now, nowMs];
+  for (const bound of bounds) {
+    let cursor = null;
+    while (expired.length < EXPIRED_ORDER_LIMIT) {
+      let query = db.collection("goOrders")
+        .where("status", "==", "awaiting_payment")
+        .where("paymentDeadline", "<=", bound)
+        .orderBy("paymentDeadline")
+        .limit(EXPIRED_ORDER_LIMIT);
+      if (cursor) query = query.startAfter(cursor);
+      const snap = await query.get();
+      if (snap.empty) break;
+      for (const orderDoc of snap.docs) {
+        if (seen.has(orderDoc.id)) continue;
+        seen.add(orderDoc.id);
+        const order = orderDoc.data() || {};
+        if (!goCampaignIdIsValid(order.campaignId)) continue;
+        if (!isExpiredPaymentDeadline(order.paymentDeadline, nowMs)) continue;
+        expired.push(orderDoc);
+        if (expired.length >= EXPIRED_ORDER_LIMIT) break;
+      }
+      cursor = snap.docs[snap.docs.length - 1];
+      if (snap.size < EXPIRED_ORDER_LIMIT) break;
+    }
+    if (expired.length >= EXPIRED_ORDER_LIMIT) break;
+  }
+  return expired;
+}
+
 exports.expireOfficialGoOrders = onSchedule("every 5 minutes", async () => {
   const now = admin.firestore.Timestamp.now();
-  const orders = await db.collection("goOrders").where("status", "==", "awaiting_payment").get();
-  const expiredOrders = orders.docs.filter((orderDoc) => {
-    const order = orderDoc.data() || {};
-    return goCampaignIdIsValid(order.campaignId)
-      && order.paymentDeadline
-      && typeof order.paymentDeadline.toMillis === "function"
-      && order.paymentDeadline.toMillis() <= now.toMillis();
-  }).slice(0, 200);
+  const expiredOrders = await loadExpiredOfficialGoOrders(now);
   for (const orderDoc of expiredOrders) {
     await db.runTransaction(async (transaction) => {
       const orderSnap = await transaction.get(orderDoc.ref);
       if (!orderSnap.exists) return;
       const order = orderSnap.data() || {};
       const campaignId = String(order.campaignId || "");
+      const deadlineMs = paymentDeadlineMillis(order.paymentDeadline);
       if (!goCampaignIdIsValid(campaignId)
         || order.status !== "awaiting_payment"
-        || !order.paymentDeadline
-        || order.paymentDeadline.toMillis() > now.toMillis()) return;
+        || !deadlineMs
+        || deadlineMs > now.toMillis()) return;
       const campaignSnap = await transaction.get(db.doc(`goCampaigns/${campaignId}`));
       if (!campaignSnap.exists || !goCampaignIsOfficial(campaignId, campaignSnap.data())) return;
       const members = goOfferedMembers(campaignSnap.data());
