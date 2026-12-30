@@ -24,6 +24,9 @@ jobs:
           cache: npm
           cache-dependency-path: island/package-lock.json
 
+      - name: Stamp card vector cache version
+        run: node scripts/stamp-card-vectors-version.mjs
+
       - name: Build Liquid Glass islands
         working-directory: island
         run: |

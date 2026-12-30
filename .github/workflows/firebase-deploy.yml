@@ -8,13 +8,62 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: firebase-deploy-main
   cancel-in-progress: false
 
 jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      indexes: ${{ steps.targets.outputs.indexes }}
+      hosting: ${{ steps.targets.outputs.hosting }}
+      firestore-rules: ${{ steps.targets.outputs.firestore-rules }}
+      functions-default: ${{ steps.targets.outputs.functions-default }}
+      functions-x: ${{ steps.targets.outputs.functions-x }}
+      functions-line: ${{ steps.targets.outputs.functions-line }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Detect deploy targets
+        id: targets
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/detect-firebase-deploy-targets.mjs
+
+  indexes:
+    needs: detect
+    if: needs.detect.outputs.indexes == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Deploy Firestore indexes and wait until READY
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT secret is missing" >&2
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          node scripts/deploy-firestore-indexes.mjs
+
   hosting:
+    needs: detect
+    if: needs.detect.outputs.hosting == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -26,6 +75,9 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: island/package-lock.json
+
+      - name: Stamp card vector cache version
+        run: node scripts/stamp-card-vectors-version.mjs
 
       - name: Build Liquid Glass islands
         working-directory: island
@@ -48,7 +100,9 @@ jobs:
             --project illit-7ecd4 \
             --non-interactive
 
-  functions:
+  functions-default:
+    needs: [detect, indexes]
+    if: needs.detect.outputs.functions-default == 'true' && (needs.indexes.result == 'success' || needs.indexes.result == 'skipped')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -63,15 +117,7 @@ jobs:
         working-directory: functions
         run: npm ci
 
-      - name: Install Functions X dependencies
-        working-directory: functions-x
-        run: npm ci
-
-      - name: Install Functions LINE dependencies
-        working-directory: functions-line
-        run: npm ci
-
-      - name: Deploy Cloud Functions
+      - name: Deploy default Cloud Functions
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
@@ -82,12 +128,80 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
           npx --yes firebase-tools@13 deploy \
-            --only functions \
+            --only functions:default \
             --project illit-7ecd4 \
             --non-interactive \
             --force
 
-  firestore:
+  functions-x:
+    needs: detect
+    if: needs.detect.outputs.functions-x == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Functions X dependencies
+        working-directory: functions-x
+        run: npm ci
+
+      - name: Deploy X Cloud Functions
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT secret is missing" >&2
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          npx --yes firebase-tools@13 deploy \
+            --only functions:x \
+            --project illit-7ecd4 \
+            --non-interactive \
+            --force
+
+  functions-line:
+    needs: detect
+    if: needs.detect.outputs.functions-line == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Functions LINE dependencies
+        working-directory: functions-line
+        run: npm ci
+
+      - name: Deploy LINE Cloud Functions
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "FIREBASE_SERVICE_ACCOUNT secret is missing" >&2
+            exit 1
+          fi
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          npx --yes firebase-tools@13 deploy \
+            --only functions:line \
+            --project illit-7ecd4 \
+            --non-interactive \
+            --force
+
+  firestore-rules:
+    needs: detect
+    if: needs.detect.outputs.firestore-rules == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -115,4 +229,3 @@ jobs:
           FIREBASE_PROJECT=illit-7ecd4 \
           FIREBASE_STORAGE_BUCKET=illit-7ecd4.firebasestorage.app \
           node scripts/deploy-storage-rules.mjs
-

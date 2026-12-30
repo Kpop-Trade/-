@@ -5493,7 +5493,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261220-profile-identity-cachefix"></script>
   <script src="./js/daily-gacha.js?v=20261220-three-pack"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261222-go-campaign-fast-open"></script>
+  <script type="module" src="./js/app-main.js?v=20261231-card-vectors-cache"></script>
   <script src="./js/x-in-app-browser.js?v=20261219-x-inapp"></script>
   <script type="module" src="./js/go-bank.js?v=20261229-paypay-refund"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261219-x-inapp"></script>
@@ -18525,7 +18525,7 @@ if(field==="received"){window.__localReceivedTrades=window.__localReceivedTrades
 function getAiCardVectors() {
       if (!_aiCardVectorsPromise) {
         _aiCardVectorsPromise = (async () => {
-          const base = await fetch("./card_vectors.json?v=202612140844", { cache: "force-cache" })
+          const base = await fetch("./card_vectors.json?v=6cd05ecd0d41cc88", { cache: "force-cache" })
             .then(r => r.ok ? r.json() : null)
             .then(d => (d && d.vectors) ? { ...d.vectors } : {})
             .catch(error => {

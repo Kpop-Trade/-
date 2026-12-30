@@ -59,7 +59,17 @@
       "island/tsconfig.*.json",
       "island/vite.config.*",
       "island/.oxlintrc.json",
-      "island/.gitignore"
+      "island/.gitignore",
+      "illit-cards-pack-mwipbipq.zip",
+      "catalog.json.before_redo",
+      "index_latest.html",
+      "index.html.bak_latest",
+      "index.html.bak_ag",
+      "index_before_bulk_trade.html",
+      "index_before_move.html",
+      "index_before_single_cam.html",
+      "index_local_old.html",
+      "index_backup.html"
     ],
     "cleanUrls": true,
     "trailingSlash": false,
@@ -132,6 +142,15 @@
           {
             "key": "Cache-Control",
             "value": "public,max-age=300"
+          }
+        ]
+      },
+      {
+        "source": "/card_vectors.json",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "public,max-age=31536000,immutable"
           }
         ]
       }
