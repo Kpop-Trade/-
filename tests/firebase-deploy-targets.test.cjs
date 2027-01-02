@@ -56,6 +56,24 @@ test("a failed job is selected again when its files changed since the last succe
   assert.equal(targets.hosting, false);
 });
 
+test("each functions deploy job installs every codebase firebase-tools analyzes", () => {
+  const workflow = require("node:fs").readFileSync(
+    require("node:path").resolve(__dirname, "../.github/workflows/firebase-deploy.yml"),
+    "utf8"
+  );
+  for (const job of ["\n  functions-default:", "\n  functions-x:", "\n  functions-line:"]) {
+    const start = workflow.indexOf(job);
+    assert.notEqual(start, -1, job);
+    const next = workflow.indexOf("\n  functions-", start + job.length);
+    const rules = workflow.indexOf("\n  firestore-rules:", start + job.length);
+    const end = [next, rules].filter((index) => index !== -1).sort((a, b) => a - b)[0] || workflow.length;
+    const block = workflow.slice(start, end);
+    assert.match(block, /working-directory: functions\n/);
+    assert.match(block, /working-directory: functions-x\n/);
+    assert.match(block, /working-directory: functions-line\n/);
+  }
+});
+
 test("card vector version follows the file hash", async () => {
   const { cardVectorsVersion } = await import(pathToFileURL(require("node:path").resolve(__dirname, "../scripts/stamp-card-vectors-version.mjs")));
   const first = cardVectorsVersion(Buffer.from("one"));
