@@ -107,7 +107,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js?v=202612140844"></script>
 
   <script src="./js/tailwind-config.js?v=202612140844"></script>
-  <link rel="stylesheet" href="./styles.css?v=20261220-home-official-banner-remove">
+  <link rel="stylesheet" href="./styles.css?v=20270102-notification-icons">
   <link rel="stylesheet" href="./css/listing-tap.css?v=20261219-listing-light">
   <link rel="stylesheet" href="./css/social-feed.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./css/smart-card-scanner.css?v=20261219-x-inapp">
@@ -5502,7 +5502,7 @@ html.kp-ptr-pulling body {
   <script src="./js/ai-support.js?v=20261220-profile-identity-cachefix"></script>
   <script src="./js/daily-gacha.js?v=20261231-pack-visual-fix"></script>
   <script src="./js/auth-last-provider.js?v=20261218-login-modal"></script>
-  <script type="module" src="./js/app-main.js?v=20261231-card-vectors-cache"></script>
+  <script type="module" src="./js/app-main.js?v=20270102-notification-icons"></script>
   <script src="./js/x-in-app-browser.js?v=20261219-x-inapp"></script>
   <script type="module" src="./js/go-bank.js?v=20261229-paypay-refund"></script>
   <script type="module" src="./js/guest-login-screen.js?v=20261219-x-inapp"></script>
@@ -6528,10 +6528,11 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
         el.innerHTML = '<p class="notifications-empty">通知はありません</p>';
         return;
       }
-      el.innerHTML = list.map(n => {
+      const nextHtml = list.map(n => {
         const timeStr = formatNotificationTime(n.createdAt);
         const summary = formatNotificationSummary(n);
-        return `<div data-notif-id="${escapeHtml(n.id)}" class="notification-row" role="button" tabindex="0" aria-label="${escapeHtml(n.text || n.title || "お知らせ")}">
+        const id = n.id || ("notification-" + notificationCreatedMs(n));
+        return `<div data-notif-id="${escapeHtml(id)}" class="notification-row" role="button" tabindex="0" aria-label="${escapeHtml(n.text || n.title || "お知らせ")}">
           <span class="notification-icon-wrap">
             <img src="icon-192.png?v=202612140844" alt="" class="notif-icon-image is-app-icon">
             ${!n.read ? '<span class="notification-unread-dot" aria-label="未読"></span>' : ""}
@@ -6543,6 +6544,10 @@ window.ILLIT_CARD_ALBUMS = ILLIT_CARD_ALBUMS;
           <span class="notification-chevron" aria-hidden="true">&gt;</span>
         </div>`;
       }).join("");
+      if (el.dataset.renderSignature !== nextHtml) {
+        el.dataset.renderSignature = nextHtml;
+        el.innerHTML = nextHtml;
+      }
     }
     window.handleNotificationClick = async function(notifId) {
       if (window.NotificationCenter) return window.NotificationCenter.handleClick(notifId);
