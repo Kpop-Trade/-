@@ -2362,7 +2362,7 @@ window.triggerHeartPop = function(button) {
       const byId = new Map();
       const merged = [];
       [...normalizeNotifications(userData.notifications), ...normalizeNotifications(serverNotifs)].forEach((item, index) => {
-        const key = item.id ? String(item.id) : `notification-${index}`;
+        const key = item.id ? String(item.id) : `notification-${notifCreatedMs(item)}-${String(item.title || item.text || index)}`;
         const existing = byId.get(key);
         if (existing) {
           Object.assign(existing, item, { read: existing.read === true || item.read === true });
@@ -2425,6 +2425,84 @@ window.triggerHeartPop = function(button) {
       const list = document.getElementById("notifications-list");
       if (list) list.innerHTML = "";
     };
+    const NOTIFICATION_APP_ICON = "./icon-192.png?v=3";
+    function notificationStableId(notification, index) {
+      if (notification && notification.id) return String(notification.id);
+      return `notification-${notifCreatedMs(notification)}-${String((notification && (notification.title || notification.text)) || index)}`;
+    }
+    function notificationIconModel(notification) {
+      const cat = notifCategory(notification);
+      const isPeerNotification = cat === "trade" || /like|いいね|取引|相手|コメント/i.test(String((notification.type || "") + " " + (notification.title || "") + " " + (notification.text || "")));
+      const rawImage = (isPeerNotification ? [notification.thumb, notification.thumbnail, notification.image, notification.photo, notification.userPhoto, notification.senderPhoto] : []).find(value =>
+        typeof value === "string" && (isJpegData(value) || safeHttpUrl(value))
+      );
+      const imageSrc = rawImage ? (isJpegData(rawImage) ? rawImage : safeHttpUrl(rawImage)) : "";
+      const blob = String((notification.type || "") + " " + (notification.title || "") + " " + (notification.text || ""));
+      const badge = /auto[\s_-]?go|共同\s*購入/i.test(blob) ? "⚡"
+        : /like|いいね/i.test(blob) ? "♥"
+        : cat === "trade" ? "💬" : "";
+      return {
+        src: imageSrc || NOTIFICATION_APP_ICON,
+        thumbnail: !!imageSrc,
+        badge,
+        badgeClass: badge === "♥" ? "is-like" : badge === "⚡" ? "is-autogo" : "is-trade"
+      };
+    }
+    function syncNotificationIcon(wrap, notification) {
+      if (!wrap) return;
+      const model = notificationIconModel(notification);
+      let image = wrap.querySelector(".notif-icon-image");
+      if (!image) {
+        image = document.createElement("img");
+        image.alt = "";
+        image.decoding = "async";
+        wrap.insertBefore(image, wrap.firstChild);
+      }
+      image.className = "notif-icon-image " + (model.thumbnail ? "is-thumbnail" : "is-app-icon");
+      if (image.getAttribute("src") !== model.src) image.setAttribute("src", model.src);
+      let dot = wrap.querySelector(".notification-unread-dot");
+      if (!notification.read && !dot) {
+        dot = document.createElement("span");
+        dot.className = "notification-unread-dot";
+        dot.setAttribute("aria-label", "未読");
+        wrap.appendChild(dot);
+      } else if (notification.read && dot) {
+        dot.remove();
+      }
+      let badge = wrap.querySelector(".notification-type-badge");
+      if (model.badge) {
+        if (!badge) {
+          badge = document.createElement("span");
+          badge.setAttribute("aria-hidden", "true");
+          wrap.appendChild(badge);
+        }
+        badge.className = "notification-type-badge " + model.badgeClass;
+        if (badge.textContent !== model.badge) badge.textContent = model.badge;
+      } else if (badge) {
+        badge.remove();
+      }
+    }
+    function notificationRowMarkup(notification, index) {
+      const id = notificationStableId(notification, index);
+      const ms = notifCreatedMs(notification);
+      const summary = formatNotificationSummary(notification);
+      const purchaseUrl = safeHttpUrl(notification.purchaseUrl || (notification.link && notification.link.purchaseUrl));
+      const model = notificationIconModel(notification);
+      const urlBtn = purchaseUrl ? `<a href="${escapeHtml(purchaseUrl)}" target="_blank" rel="noopener" data-notif-url="1" class="notifications-purchase-link">購入URLを開く</a>` : "";
+      return `<div data-notif-id="${escapeHtml(id)}" class="notification-row" role="button" tabindex="0" aria-label="${escapeHtml(notification.text || notification.title || "お知らせ")}">
+          <span class="notification-icon-wrap">
+            <img src="${escapeHtml(model.src)}" alt="" decoding="async" class="notif-icon-image ${model.thumbnail ? "is-thumbnail" : "is-app-icon"}">
+            ${!notification.read ? '<span class="notification-unread-dot" aria-label="未読"></span>' : ""}
+            ${model.badge ? `<span class="notification-type-badge ${model.badgeClass}" aria-hidden="true">${model.badge}</span>` : ""}
+          </span>
+          <span class="notification-copy">
+            <span class="notification-text">${escapeHtml(summary)}</span>
+            <span class="notification-time">${formatNotificationTime(ms)}</span>
+            ${urlBtn}
+          </span>
+          <span class="notification-chevron" aria-hidden="true">&gt;</span>
+        </div>`;
+    }
     function renderNotificationsList() {
       const el = document.getElementById("notifications-list");
       if (!el) return;
@@ -2440,45 +2518,54 @@ window.triggerHeartPop = function(button) {
         campaign: "キャンペーンのお知らせはありません"
       };
       if (list.length === 0) {
-        el.innerHTML = '<p class="notifications-empty">' + emptyCopy[notifTab] + '</p>';
+        const emptyHtml = '<p class="notifications-empty">' + emptyCopy[notifTab] + '</p>';
+        if (el.innerHTML !== emptyHtml) el.innerHTML = emptyHtml;
         return;
       }
-      el.innerHTML = list.slice(0, 100).map(n => {
-        const ms = notifCreatedMs(n);
-        const cat = notifCategory(n);
-        const timeStr = formatNotificationTime(ms);
-        const summary = formatNotificationSummary(n);
-        const purchaseUrl = safeHttpUrl(n.purchaseUrl || (n.link && n.link.purchaseUrl));
-        const target = n.target || (n.link && n.link.k ? { type: n.link.k, id: n.link.id } : null);
-        const hasTarget = (target && target.type && target.id) || cat === "autogo";
-        const isPeerNotification = cat === "trade" || /like|いいね|取引|相手|コメント/i.test(String((n.type || "") + " " + (n.title || "") + " " + (n.text || "")));
-        const rawImage = (isPeerNotification ? [n.thumb, n.thumbnail, n.image, n.photo, n.userPhoto, n.senderPhoto] : []).find(value =>
-          typeof value === "string" && (isJpegData(value) || safeHttpUrl(value))
-        );
-        const imageSrc = rawImage ? (isJpegData(rawImage) ? rawImage : safeHttpUrl(rawImage)) : "";
-        const icon = imageSrc
-          ? `<img src="${escapeHtml(imageSrc)}" alt="" loading="lazy" decoding="async" class="notif-icon-image is-thumbnail">`
-          : `<img src="./icon-192.png?v=3" alt="" loading="lazy" decoding="async" class="notif-icon-image is-app-icon">`;
-        const blob = String((n.type || "") + " " + (n.title || "") + " " + (n.text || ""));
-        const badge = /auto[\s_-]?go|共同\s*購入/i.test(blob) ? "⚡"
-          : /like|いいね/i.test(blob) ? "♥"
-          : cat === "trade" ? "💬" : "";
-        const badgeClass = badge === "♥" ? "is-like" : badge === "⚡" ? "is-autogo" : "is-trade";
-        const urlBtn = purchaseUrl ? `<a href="${escapeHtml(purchaseUrl)}" target="_blank" rel="noopener" data-notif-url="1" class="notifications-purchase-link">購入URLを開く</a>` : "";
-        return `<div data-notif-id="${escapeHtml(n.id)}" class="notification-row" role="button" tabindex="0" aria-label="${escapeHtml(n.text || n.title || "お知らせ")}">
-          <span class="notification-icon-wrap">
-            ${icon}
-            ${!n.read ? '<span class="notification-unread-dot" aria-label="未読"></span>' : ""}
-            ${badge ? `<span class="notification-type-badge ${badgeClass}" aria-hidden="true">${badge}</span>` : ""}
-          </span>
-          <span class="notification-copy">
-            <span class="notification-text">${escapeHtml(summary)}</span>
-            <span class="notification-time">${timeStr}</span>
-            ${urlBtn}
-          </span>
-          <span class="notification-chevron" aria-hidden="true">&gt;</span>
-        </div>`;
-      }).join("");
+      const visible = list.slice(0, 100);
+      const existing = new Map();
+      el.querySelectorAll("[data-notif-id]").forEach((row) => existing.set(row.getAttribute("data-notif-id"), row));
+      const fragment = document.createDocumentFragment();
+      visible.forEach((notification, index) => {
+        const id = notificationStableId(notification, index);
+        let row = existing.get(id);
+        if (!row) {
+          const holder = document.createElement("div");
+          holder.innerHTML = notificationRowMarkup(notification, index);
+          row = holder.firstElementChild;
+        } else {
+          existing.delete(id);
+          row.setAttribute("aria-label", notification.text || notification.title || "お知らせ");
+          syncNotificationIcon(row.querySelector(".notification-icon-wrap"), notification);
+          const text = row.querySelector(".notification-text");
+          const summary = formatNotificationSummary(notification);
+          if (text && text.textContent !== summary) text.textContent = summary;
+          const time = row.querySelector(".notification-time");
+          const timeStr = formatNotificationTime(notifCreatedMs(notification));
+          if (time && time.textContent !== timeStr) time.textContent = timeStr;
+          const purchaseUrl = safeHttpUrl(notification.purchaseUrl || (notification.link && notification.link.purchaseUrl));
+          const copy = row.querySelector(".notification-copy");
+          let link = row.querySelector("[data-notif-url]");
+          if (purchaseUrl && !link && copy) {
+            link = document.createElement("a");
+            link.href = purchaseUrl;
+            link.target = "_blank";
+            link.rel = "noopener";
+            link.dataset.notifUrl = "1";
+            link.className = "notifications-purchase-link";
+            link.textContent = "購入URLを開く";
+            copy.appendChild(link);
+          } else if (!purchaseUrl && link) {
+            link.remove();
+          } else if (purchaseUrl && link && link.getAttribute("href") !== purchaseUrl) {
+            link.setAttribute("href", purchaseUrl);
+          }
+        }
+        fragment.appendChild(row);
+      });
+      existing.forEach((row) => row.remove());
+      el.querySelectorAll(".notifications-empty").forEach((node) => node.remove());
+      el.appendChild(fragment);
     }
     async function markOneNotificationRead(n) {
       if (!n || n.read) return;
@@ -2498,7 +2585,7 @@ window.triggerHeartPop = function(button) {
       renderNotificationsList();
     }
     window.handleNotificationClick = async function(notifId) {
-      const n = inboxNotifications().find(x => x.id === notifId);
+      const n = inboxNotifications().find((x, index) => String(x.id || "") === String(notifId) || notificationStableId(x, index) === String(notifId));
       if (!n) return;
       await markOneNotificationRead(n);
       const cat = notifCategory(n);
