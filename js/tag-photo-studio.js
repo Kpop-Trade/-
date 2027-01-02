@@ -27,6 +27,7 @@
     radius: 4,
     bg: "#ffffff",
     watermark: "",
+    watermarkEnabled: true,
     watermarkOpacity: 28,
     label: "",
     labelStyle: "pill-black",
@@ -548,6 +549,7 @@
   }
 
   function drawWatermark(context, width, height) {
+    if (!state.watermarkEnabled) return;
     const text = String(state.watermark || "").trim();
     const opacity = clamp(Number(state.watermarkOpacity) || 0, 0, 80) / 100;
     if (!text || opacity <= 0) return;
@@ -880,10 +882,36 @@
     modal.querySelector("[data-tps-watermark]").value = state.watermark;
     modal.querySelector("[data-tps-wm-opacity]").value = String(state.watermarkOpacity);
     modal.querySelector("[data-tps-wm-val]").textContent = state.watermarkOpacity + "%";
+    syncWatermarkControls();
     modal.querySelector("[data-tps-label]").value = state.label;
     modal.querySelector("[data-tps-label-style]").value = state.labelStyle;
     renderLayoutButtons();
     syncAdjustPanel();
+  }
+
+  function syncWatermarkControls() {
+    if (!modal) return;
+    const enabled = Boolean(state.watermarkEnabled);
+    const toggle = modal.querySelector("[data-tps-wm-toggle]");
+    const fields = modal.querySelector("[data-tps-wm-fields]");
+    const input = modal.querySelector("[data-tps-watermark]");
+    const slider = modal.querySelector("[data-tps-wm-opacity]");
+    if (toggle) {
+      toggle.classList.toggle("is-on", enabled);
+      toggle.setAttribute("aria-pressed", enabled ? "true" : "false");
+      toggle.textContent = enabled ? "透かし ON" : "透かし OFF";
+    }
+    if (fields) fields.classList.toggle("is-off", !enabled);
+    if (input) input.disabled = !enabled;
+    if (slider) slider.disabled = !enabled;
+  }
+
+  function openPhotoPicker(targetIndex, multiple) {
+    state.pickTarget = typeof targetIndex === "number" ? targetIndex : -1;
+    if (multiple) fileInput.setAttribute("multiple", "multiple");
+    else fileInput.removeAttribute("multiple");
+    fileInput.click();
+    if (!multiple) fileInput.setAttribute("multiple", "multiple");
   }
 
   function renderLayoutButtons() {
@@ -1016,6 +1044,11 @@
         state.selected = index;
         syncAdjustPanel();
         queueRender();
+        if (!slotHasImage(state.slots[index])) {
+          openPhotoPicker(index, false);
+          state.drag = null;
+          return;
+        }
       }
       const slot = selectedSlot();
       state.drag = {
@@ -1125,10 +1158,15 @@
             </div>
           </section>
           <section class="tps-section">
-            <div class="tps-section-head"><h3>タグ文字・透かし</h3></div>
-            <label class="tps-slider" style="grid-template-columns:1fr"><span>透かし @ID</span></label>
-            <input class="tps-input" data-tps-watermark type="text" maxlength="32" placeholder="@ID">
-            <label class="tps-slider"><span>濃さ</span><input data-tps-wm-opacity type="range" min="0" max="80" step="1" value="28"><span data-tps-wm-val>28%</span></label>
+            <div class="tps-section-head">
+              <h3>タグ文字・透かし</h3>
+              <button type="button" class="tps-toggle is-on" data-tps-wm-toggle aria-pressed="true">透かし ON</button>
+            </div>
+            <div class="tps-wm-fields" data-tps-wm-fields>
+              <label class="tps-slider" style="grid-template-columns:1fr"><span>透かし @ID</span></label>
+              <input class="tps-input" data-tps-watermark type="text" maxlength="32" placeholder="@ID">
+              <label class="tps-slider"><span>濃さ</span><input data-tps-wm-opacity type="range" min="0" max="80" step="1" value="28"><span data-tps-wm-val>28%</span></label>
+            </div>
             <input class="tps-input" data-tps-label type="text" maxlength="40" placeholder="ラベル（例：ILLIT / 00line）" style="margin:8px 0">
             <select class="tps-select" data-tps-label-style>
               <option value="pill-black">中央ピル（黒）</option>
@@ -1153,16 +1191,18 @@
       if (close) return window.closeTagPhotoStudio();
       if (event.target.closest("[data-tps-save]")) return exportPng();
       if (event.target.closest("[data-tps-upload]")) {
-        state.pickTarget = -1;
-        fileInput.click();
+        openPhotoPicker(-1, true);
         return;
       }
       if (event.target.closest("[data-tps-collection]")) return openSheet("collection", state.selected);
       if (event.target.closest("[data-tps-replace]")) {
-        state.pickTarget = state.selected;
-        fileInput.removeAttribute("multiple");
-        fileInput.click();
-        fileInput.setAttribute("multiple", "multiple");
+        openPhotoPicker(state.selected, false);
+        return;
+      }
+      if (event.target.closest("[data-tps-wm-toggle]")) {
+        state.watermarkEnabled = !state.watermarkEnabled;
+        syncWatermarkControls();
+        queueRender();
         return;
       }
       if (event.target.closest("[data-tps-shuffle]")) return shuffleSlots();

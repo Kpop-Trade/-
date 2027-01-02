@@ -338,6 +338,31 @@
   overflow: hidden;
 }
 
+.tps-toggle {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 999px;
+  background: #18181b;
+  color: #d4d4d8;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.tps-toggle.is-on {
+  border-color: transparent;
+  background: #ec4899;
+  color: #fff;
+}
+
+.tps-wm-fields.is-off {
+  opacity: .42;
+}
+
+.tps-wm-fields.is-off input {
+  pointer-events: none;
+}
+
 .tps-input,
 .tps-select {
   width: 100%;
