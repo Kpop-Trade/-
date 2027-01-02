@@ -138,6 +138,11 @@
   display: none;
 }
 
+#binder-hub-collection-panel .collections-header,
+.collections-page.is-hub-embedded .collections-header {
+  margin-bottom: 10px;
+}
+
 .binder-hub-guest {
   display: flex;
   flex-direction: column;

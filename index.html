@@ -146,6 +146,7 @@
   <link rel="stylesheet" href="./account-settings.css?v=20261221-address-swr">
   <link rel="stylesheet" href="./css/x-in-app-browser.css?v=20261219-x-inapp">
   <link rel="stylesheet" href="./i18n.css?v=202612140844">
+  <link rel="stylesheet" href="./css/tag-photo-studio.css?v=20270102-tagphoto">
   <script src="./js/i18n-phrases.js?v=20261221-go-orders-history"></script>
   <script src="./js/i18n.js?v=20261219-x-inapp"></script>
 
@@ -2578,6 +2579,7 @@ html.kp-ptr-pulling body {
           <h1>コレクション</h1>
         </div>
         <div class="collections-header-actions">
+          <button type="button" class="collections-tagphoto-btn" onclick="window.openTagPhotoStudio()">タグ画</button>
           <button type="button" class="collections-register-btn" onclick="window.openCollectionCardRegister()">＋ トレカ登録</button>
           <button type="button" onclick="window.switchTab('binder')" aria-label="バインダーを開く" class="collections-open-binder">▤</button>
         </div>
@@ -2587,6 +2589,13 @@ html.kp-ptr-pulling body {
         <button type="button" role="tab" data-collection-category="album" aria-selected="false" onclick="window.setCollectionCategory('album')">アルバム</button>
         <button type="button" role="tab" data-collection-category="goods" aria-selected="false" onclick="window.setCollectionCategory('goods')">グッズ</button>
       </div>
+      <button type="button" class="collections-tagphoto-cta" onclick="window.openTagPhotoStudio()">
+        <div>
+          <strong>タグ画を作る（コラージュ作成）</strong>
+          <span>写真やトレカを組み合わせてSNS用タグ画を作成</span>
+        </div>
+        <em>開く ›</em>
+      </button>
       <div id="collections-kpis" class="collections-kpis" aria-live="polite"></div>
       <section class="collections-insights">
         <div class="collections-section-heading"><h2>コレクションインサイト</h2></div>
@@ -20942,6 +20951,7 @@ function getAiCardVectors() {
   <script src="./js/binder-x-share.js?v=20261220-profile-identity-cachefix"></script>
 <script src="./js/owned-binder-v2.js?v=20261221-owned-binder-preview"></script>
 <script src="./js/binder-hub.js?v=20261221-owned-binder-preview"></script>
+<script src="./js/tag-photo-studio.js?v=20270102-tagphoto"></script>
 <script src="./js/go-cart-page.js?v=20261222-shipping-fee-labels"></script>
 <script src="./js/ios-page-transitions.js?v=20261219-swipe-perf"></script>
 <script src="./js/profile-identity.js?v=20261220-profile-identity-cachefix"></script>
