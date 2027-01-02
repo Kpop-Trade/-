@@ -426,12 +426,67 @@
     context.closePath();
   }
 
-  function drawCover(context, image, x, y, w, h, zoom, panX, panY) {
-    if (!image) {
-      context.fillStyle = "rgba(255,255,255,.08)";
-      context.fillRect(x, y, w, h);
-      return;
+  function slotHasImage(slot) {
+    const photo = slot && slot.photoId ? photoById(slot.photoId) : null;
+    return Boolean(photo && photo.image);
+  }
+
+  function parseRgb(color) {
+    const raw = String(color || "").trim();
+    const hex = raw.charAt(0) === "#" ? raw.slice(1) : raw;
+    if (/^[0-9a-fA-F]{3}$/.test(hex)) {
+      return [
+        parseInt(hex.charAt(0) + hex.charAt(0), 16),
+        parseInt(hex.charAt(1) + hex.charAt(1), 16),
+        parseInt(hex.charAt(2) + hex.charAt(2), 16)
+      ];
     }
+    if (/^[0-9a-fA-F]{6}$/.test(hex)) {
+      return [
+        parseInt(hex.slice(0, 2), 16),
+        parseInt(hex.slice(2, 4), 16),
+        parseInt(hex.slice(4, 6), 16)
+      ];
+    }
+    return [255, 255, 255];
+  }
+
+  function emptySlotTheme() {
+    const rgb = parseRgb(state.bg || "#ffffff");
+    const dark = (rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114) / 1000 < 140;
+    return dark
+      ? { fill: "#27272a", stroke: "#a1a1aa", text: "#d4d4d8" }
+      : { fill: "#e4e4e7", stroke: "#a1a1aa", text: "#52525b" };
+  }
+
+  function emptySlotLineWidth(canvasWidth) {
+    return Math.max(2, Math.round(canvasWidth / 600));
+  }
+
+  function drawEmptySlotLabel(context, box, index, canvasWidth) {
+    const theme = emptySlotTheme();
+    const minSide = Math.min(box.w, box.h);
+    const size = Math.max(12, minSide * 0.16);
+    const cx = box.x + box.w / 2;
+    const cy = box.y + box.h / 2;
+    context.save();
+    context.fillStyle = theme.text;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    if (minSide > canvasWidth * 0.07) {
+      context.font = "700 " + Math.round(size * 1.2) + "px 'Noto Sans JP', sans-serif";
+      context.fillText("+", cx, cy - size * 0.42);
+      context.font = "700 " + Math.round(size * 0.7) + "px 'Noto Sans JP', sans-serif";
+      context.fillText("写真 " + (index + 1), cx, cy + size * 0.58);
+    } else {
+      context.font = "700 " + Math.round(size) + "px 'Noto Sans JP', sans-serif";
+      context.fillText(String(index + 1), cx, cy);
+    }
+    context.restore();
+  }
+
+  function drawCover(context, image, x, y, w, h, zoom, panX, panY) {
+    if (!image) return;
     const scale = Math.max(w / image.width, h / image.height) * zoom;
     const dw = image.width * scale;
     const dh = image.height * scale;
@@ -562,9 +617,38 @@
 
   function drawSlotContent(context, slot, box) {
     const photo = slot.photoId ? photoById(slot.photoId) : null;
+    if (!photo || !photo.image) return;
     context.save();
     context.clip();
-    drawCover(context, photo?.image || null, box.x, box.y, box.w, box.h, slot.zoom || 1, slot.panX || 0, slot.panY || 0);
+    drawCover(context, photo.image, box.x, box.y, box.w, box.h, slot.zoom || 1, slot.panX || 0, slot.panY || 0);
+    context.restore();
+  }
+
+  function drawEmptySlotFill(context, box) {
+    const theme = emptySlotTheme();
+    context.save();
+    context.clip();
+    context.fillStyle = theme.fill;
+    context.fillRect(box.x, box.y, box.w, box.h);
+    context.restore();
+  }
+
+  function strokeEmptySlot(context, canvasWidth) {
+    const theme = emptySlotTheme();
+    context.save();
+    context.strokeStyle = theme.stroke;
+    context.lineWidth = emptySlotLineWidth(canvasWidth);
+    context.setLineDash([Math.max(6, canvasWidth / 150), Math.max(4, canvasWidth / 220)]);
+    context.stroke();
+    context.restore();
+  }
+
+  function strokeSelectedSlot(context, canvasWidth) {
+    context.save();
+    context.strokeStyle = "#ec4899";
+    context.lineWidth = Math.max(3, canvasWidth / 280);
+    context.setLineDash([]);
+    context.stroke();
     context.restore();
   }
 
@@ -588,21 +672,31 @@
 
     layout.cells.forEach((cell, index) => {
       const slot = state.slots[index] || emptySlot();
+      const empty = !slotHasImage(slot);
       if (layout.kind === "slash") {
         const points = polyPoints(cell, width, height, gap);
         const box = boundsOf(points);
+        const traceSlash = () => {
+          context.beginPath();
+          points.forEach((point, pointIndex) => {
+            if (pointIndex === 0) context.moveTo(point[0], point[1]);
+            else context.lineTo(point[0], point[1]);
+          });
+          context.closePath();
+        };
         context.save();
-        context.beginPath();
-        points.forEach((point, pointIndex) => {
-          if (pointIndex === 0) context.moveTo(point[0], point[1]);
-          else context.lineTo(point[0], point[1]);
-        });
-        context.closePath();
-        drawSlotContent(context, slot, box);
+        traceSlash();
+        if (empty) {
+          drawEmptySlotFill(context, box);
+          traceSlash();
+          strokeEmptySlot(context, width);
+          drawEmptySlotLabel(context, box, index, width);
+        } else {
+          drawSlotContent(context, slot, box);
+        }
         if (selected === index) {
-          context.strokeStyle = "#ec4899";
-          context.lineWidth = Math.max(3, width / 280);
-          context.stroke();
+          traceSlash();
+          strokeSelectedSlot(context, width);
         }
         context.restore();
         return;
@@ -631,13 +725,22 @@
         };
         context.save();
         roundRect(context, photoBox.x, photoBox.y, photoBox.w, photoBox.h, Math.max(0, radius * 0.3));
-        drawSlotContent(context, slot, photoBox);
+        if (empty) {
+          drawEmptySlotFill(context, photoBox);
+          roundRect(context, photoBox.x, photoBox.y, photoBox.w, photoBox.h, Math.max(0, radius * 0.3));
+          strokeEmptySlot(context, width);
+          drawEmptySlotLabel(context, photoBox, index, width);
+        } else {
+          drawSlotContent(context, slot, photoBox);
+        }
         context.restore();
-        if (selected === index) {
-          context.strokeStyle = "#ec4899";
-          context.lineWidth = Math.max(3, width / 280);
+        if (empty) {
           roundRect(context, -box.w / 2, -box.h / 2, box.w, box.h, Math.max(4, radius * 0.4));
-          context.stroke();
+          strokeEmptySlot(context, width);
+        }
+        if (selected === index) {
+          roundRect(context, -box.w / 2, -box.h / 2, box.w, box.h, Math.max(4, radius * 0.4));
+          strokeSelectedSlot(context, width);
         }
         context.restore();
         return;
@@ -646,12 +749,17 @@
       const box = cellRect(cell, width, height, gap);
       context.save();
       roundRect(context, box.x, box.y, box.w, box.h, radius);
-      drawSlotContent(context, slot, box);
-      if (selected === index) {
-        context.strokeStyle = "#ec4899";
-        context.lineWidth = Math.max(3, width / 280);
+      if (empty) {
+        drawEmptySlotFill(context, box);
         roundRect(context, box.x, box.y, box.w, box.h, radius);
-        context.stroke();
+        strokeEmptySlot(context, width);
+        drawEmptySlotLabel(context, box, index, width);
+      } else {
+        drawSlotContent(context, slot, box);
+      }
+      if (selected === index) {
+        roundRect(context, box.x, box.y, box.w, box.h, radius);
+        strokeSelectedSlot(context, width);
       }
       context.restore();
     });
